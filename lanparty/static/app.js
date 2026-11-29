@@ -105,7 +105,8 @@ function renderInfo() {
   syncTheme(info.theme);
   const next = info.upcoming[0];
   const title = info.active ? info.event_name : "LAN Party";
-  document.title = t("pub.pageTitle", { name: title });
+  // the tab (and a shared link, see public_page_head) names the next event while none is open
+  document.title = t("pub.pageTitle", { name: info.active || !next ? title : next.event_name });
   $("event-name").textContent = title;
   const facts = $("event-facts");
   facts.replaceChildren();

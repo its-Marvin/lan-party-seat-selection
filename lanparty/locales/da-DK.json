@@ -232,6 +232,7 @@
   "{name} must be a whole number.": "{name} skal være et helt tal.",
   "{name} must be an ISO date/time, e.g. 2026-12-12T14:00.": "{name} skal være en ISO-dato/tid, f.eks. 2026-12-12T14:00.",
   "{name} must be between {lo} and {hi}.": "{name} skal være mellem {lo} og {hi}.",
+  "{name} – Seat Registration": "{name} – Pladsbooking",
   "{n} minutes": "{n} minutter",
   "{n} seconds": "{n} sekunder"
 }

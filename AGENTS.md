@@ -55,7 +55,7 @@ Requirements from the owner: **no Java**, tests and README required.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest -q                                   # ~545 tests, ~17 s
+.venv/bin/pytest -q                                   # ~570 tests, ~18 s
 # the same suite on PostgreSQL (~30 s; a schema per test, sqlite_only tests skipped):
 docker run -d --rm --name lanparty-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
 LANPARTY_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres .venv/bin/pytest -q
@@ -74,7 +74,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 
 | Path | Role |
 |---|---|
-| `lanparty/__init__.py` | `create_app(config)`: reads config from env, adds security headers (strict CSP), JSON error handlers for `/api`, routes `/`, `/admin`, `/favicon.ico` (204) |
+| `lanparty/__init__.py` | `create_app(config)`: reads config from env, adds security headers (strict CSP), JSON error handlers for `/api`, routes `/` (`public_page_head()`: event name in `<title>`, `og:*` tags, heading), `/admin`, `/favicon.ico` |
 | `lanparty/api.py` | Blueprint `/api`: participant, login-link, event-code and admin endpoints; `assign_seat()`; reservation expiry in `before_request` |
 | `lanparty/db.py` | `SCHEMA` (SQLite) and `PG_SCHEMA`, `SqliteConnection` / `PgConnection` (sqlite3-style adapter over psycopg), `get_db()`, `write_transaction()`, `read_snapshot()`, `utc_now()`, `IntegrityError`, `has_unstorable_text()` (NUL / lone surrogates; used by `json_body()` and for template files), `_migrate()` |
 | `lanparty/events.py` | Events and their status from dates (`local_now()` in `TIMEZONE`), `active_id()` (cached in `g`), `default_admin_id()`, overlap check, `create()`/`delete()` (no commit) |
@@ -101,8 +101,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/layout_templates.py` | Seat layout templates in `LAYOUT_TEMPLATES_DIR`: `ensure_examples()` (copies the examples once, marker `.examples-copied`, under the write lock: endpoints call it **before** their own `write_transaction()`), `discover()` (unusable files listed with `problem`), `get(id)`, `slug(name)`, `validate_new()`, `save(…, replace)` / `delete()` (call inside `write_transaction()`) |
 | `lanparty/layout_templates/` | The three examples `small-lan` (16 seats), `community-hall` (48), `large-hall` (120), with `name`/`description` per language; only the source for `ensure_examples()` |
 | `lanparty/static/layout-templates.js` | Template panel in the layout card (`window.LayoutTemplates`: list, preview via `buildArea`, load/save/delete) |
+| `lanparty/static/favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | Icons (the PNG/ICO are rendered from the SVG; the touch icon without rounded corners, iOS rounds them) |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
-| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates` |
+| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head) |
 
 ## Rules that must not break
 
@@ -294,6 +295,10 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - The CSP allows **no inline scripts or inline `style` attributes**. Set styles via CSSOM
   (`node.style.x = …`, `style.setProperty`), and put scripts in separate files.
 - `[hidden]` is forced to `display:none !important`. Use `hidden` to toggle panels.
+- The public page's head is filled in by `public_page_head()`, which replaces exact strings of
+  `index.html` (`<html lang="en">`, the `<title>` and the `<h1 id="event-name">`); change them
+  together (`tests/test_page_meta.py` notices). It may only use what `/api/info` shows anyone, and
+  must escape it. Every HTML page links the three icons.
 - **Colours come only from CSS custom properties** in `style.css`. There are two blocks: dark
   `:root` and `:root[data-mode="light"]` (`theme.js` always sets `data-mode`). Add every new
   colour token to both, **and to the `retro` theme's two blocks** (`tests/test_themes.py` checks
@@ -360,8 +365,10 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   `/mail`, `/security` (admin accounts with own passwords, sessions, participant access, checks), default
   payment window one week. #15 moved the Docker files into `docker/`, split the
   developer docs into `DEVELOPMENT.md` (README with a table of contents) and added es-ES, fr-FR,
-  da-DK, sv-SE, it-IT, pt-PT and pl-PL. The PR after #15 added seat layout templates
-  (`layout_templates.py`, three examples copied into `LAYOUT_TEMPLATES_DIR` once, Docker volume). After the stack went wrong (see below), #3 and #4 reached `main`
+  da-DK, sv-SE, it-IT, pt-PT and pl-PL. #16 added seat layout templates
+  (`layout_templates.py`, three examples copied into `LAYOUT_TEMPLATES_DIR` once, Docker volume).
+  The PR after #16 added the favicon and the event name in the public page's `<title>` and
+  Open Graph tags (rendered on the server, for link previews). After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.
