@@ -264,7 +264,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - Dates and money use `window.I18N.lang` (`formatDateTime`, `formatMoney` in `common.js`). Mails
   format them per language with `mail.DATE_FORMATS` and `notify.THOUSANDS`.
 - Every language addresses people informally (du, tú, tu, ty). `Accept-Language` maps any regional
-  variant to the language with that base (`fr-CA` → fr-FR). Every HTML page loads every catalog
+  variant to the language with that base (`fr-CA` → fr-FR), keeping its rank (`i18n.negotiate()`:
+  "fr-CA,en-US;q=0.8" is French). `t(key, {count})` uses plural forms when the key has them and
+  the plain key otherwise ("attempt {count} failed"). Every HTML page loads every catalog
   and lists every language in `#lang-select`. `tests/test_i18n.py` checks completeness, unused keys,
   placeholders, plural forms, pages and mail formats.
 

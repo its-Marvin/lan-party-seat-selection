@@ -56,7 +56,8 @@ window.I18N = (() => {
     let text;
     if (typeof params.count === "number") {
       const form = new Intl.PluralRules(lang).select(params.count);
-      text = lookup(`${key}.${form}`) ?? lookup(`${key}.other`);
+      // a text with a {count} placeholder needn't have plural forms (e.g. "attempt {count} failed")
+      text = lookup(`${key}.${form}`) ?? lookup(`${key}.other`) ?? lookup(key);
     } else {
       text = lookup(key);
     }

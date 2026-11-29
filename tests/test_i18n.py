@@ -72,6 +72,9 @@ def test_api_errors_follow_the_requested_language(app):
     ("fr-CA,fr;q=0.9", "fr-FR"), ("es-MX", "es-ES"), ("pt-BR,pt;q=0.8", "pt-PT"), ("sv", "sv-SE"),
     ("da-DK", "da-DK"), ("it-CH", "it-IT"), ("pl", "pl-PL"), ("de-AT", "de-DE"), ("ja,fr;q=0.5", "fr-FR"),
     ("ja", "en-US"), ("en-GB", "en-US"),
+    # a regional preference keeps its rank against a lower-ranked exact match
+    ("fr-CA,en-US;q=0.8", "fr-FR"), ("pt-BR,de-DE;q=0.9,en;q=0.5", "pt-PT"), ("en-US,fr-CA;q=0.8", "en-US"),
+    ("de-AT;q=0.5,es-MX;q=0.9", "es-ES"), ("fr;q=0,en-GB", "en-US"), ("*", "en-US"), ("*,de;q=0.5", "de-DE"),
 ])
 def test_accept_language_picks_the_language_with_that_base(app, accept, lang):
     from lanparty.i18n import request_language
@@ -216,3 +219,18 @@ def test_pages_load_the_translation_scripts_before_the_app(app):
         assert 'id="lang-select"' in html
         selector = html.split('id="lang-select"', 1)[1].split("</select>", 1)[0]
         assert sorted(re.findall(r'<option value="([\w-]+)"', selector)) == sorted(LANGUAGES)
+
+
+def test_texts_with_a_count_need_no_plural_forms():
+    """t("key", {count}) falls back to the plain key, so a text like "attempt {count} failed"
+    shows in every language (it used to show the key itself)."""
+    script = (STATIC / "i18n.js").read_text()
+    assert "lookup(`${key}.other`) ?? lookup(key)" in script
+    english = js_catalog("en-US")
+    calls = set()
+    for path in STATIC.glob("*.js"):
+        found = re.findall(r't\("([\w.]+)", \{[^}]*\bcount:', path.read_text(encoding="utf-8"))
+        calls.update(k for k in found if KEY_RE.match(k))        # not the example in a comment
+    plain = sorted(k for k in calls if f"{k}.other" not in english)
+    assert "admin.mailPage.retrying" in plain and "admin.overview.noEvent" in plain
+    assert all(k in english for k in plain)
