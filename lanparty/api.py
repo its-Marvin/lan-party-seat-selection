@@ -1277,16 +1277,17 @@ TEMPLATE_STATUSES = ("draft", "upcoming")   # registration hasn't opened yet
 @bp.get("/admin/layout-templates")
 @admin_required
 def admin_layout_templates():
-    found = sorted(tpl.discover().values(), key=lambda t: (not t.builtin, t.name.casefold(), t.id))
+    found = sorted(tpl.discover().values(), key=lambda t: (t.name.casefold(), t.id))
     return jsonify(templates=[t.public() for t in found])
 
 
 @bp.post("/admin/layout-templates")
 @admin_required
 def admin_save_layout_template():
-    """Save the event's stored layout (not an unsaved draft) as a custom template."""
+    """Save the event's stored layout (not an unsaved draft) as a template, or write
+    it over an existing one (``replace``)."""
     try:
-        name, description, overwrite = tpl.validate_new(json_body())
+        name, description, overwrite, replace = tpl.validate_new(json_body())
     except tpl.TemplateError as err:
         raise ApiError(400, str(err)) from None
     event_id = admin_event_id()
@@ -1294,9 +1295,11 @@ def admin_save_layout_template():
         # the write lock serialises template writes across workers, so "exists?"
         # and the write can't interleave with another admin saving the same name
         with write_transaction():
-            template_id, replaced = tpl.save(name, description, lay.load(event_id), overwrite)
+            template_id, replaced = tpl.save(name, description, lay.load(event_id), overwrite, replace)
             sec.record_audit(actor(), "layout.template_saved", event_id=event_id, template=template_id,
                              name=name, replaced=replaced)
+    except LookupError:
+        raise ApiError(404, tr("Template not found.")) from None
     except FileExistsError:
         raise ApiError(409, tr("A template with this name already exists.")) from None
     except tpl.TemplateError as err:
@@ -1316,8 +1319,6 @@ def admin_delete_layout_template(template_id):
             if not tpl.delete(template_id):
                 raise ApiError(404, tr("Template not found."))
             sec.record_audit(actor(), "layout.template_deleted", template=template_id)
-    except tpl.TemplateError as err:
-        raise ApiError(400, str(err)) from None
     except OSError as exc:
         current_app.logger.error("layout template not deleted: %s", exc)
         raise ApiError(503, tr("The template folder can't be written ({error}).",

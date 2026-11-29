@@ -133,9 +133,9 @@ All endpoints are under `/api` and use JSON.
 | POST   | `/admin/participant-access` | admin | `{action: login_links \| personal_links \| devices, resend}` for `?event=`: void login links, replace personal links (and mail new ones), or log out every device → `{count, mailed}` |
 | GET    | `/admin/security/checks` | admin | The security checks `[{id, level: ok \| info \| warn, text}]` |
 | GET/PUT| `/admin/layout` | admin | Read or replace the seat layout; `PUT` returns `{layout, moved}` |
-| GET    | `/admin/layout-templates` | admin | Templates `[{id, name, description, builtin, problem, layout, groups, seats}]`; built-in first. Unusable files have a `problem` (and `layout: null`) |
-| POST   | `/admin/layout-templates` | admin | `{name, description?, overwrite?}`: save the **stored** layout of `?event=` as a template → `{id, replaced}`. 409 if the name exists and `overwrite` isn't `true`, 400 for a built-in name, 503 if the folder isn't writable |
-| DELETE | `/admin/layout-templates/<id>` | admin | Delete a saved template (built-in ones: 400) |
+| GET    | `/admin/layout-templates` | admin | Templates `[{id, name, description, problem, layout, groups, seats}]`, by name. Unusable files have a `problem` (and `layout: null`). The first call copies the examples into the folder (once) |
+| POST   | `/admin/layout-templates` | admin | `{name, description?, overwrite?, replace?}`: save the **stored** layout of `?event=` as a template → `{id, replaced}`. The file name comes from `name`; 409 if it exists and `overwrite` isn't `true`. `replace: <id>` writes over that template instead (404 if there is none). 503 if the folder isn't writable |
+| DELETE | `/admin/layout-templates/<id>` | admin | Delete a template (examples too) |
 | POST   | `/admin/layout/template` | admin | `{template: id}`: replace the layout of `?event=` with a template → `{layout, moved}`. Only while the event is a draft or upcoming (409 otherwise), and never when it would remove an occupied seat (409) |
 
 The event-specific admin endpoints (`/admin/users`, `/admin/seats`, `/admin/settings`,
@@ -234,7 +234,7 @@ and renumbering when a group is renamed. `tests/test_security.py` covers the pro
 rate limits, session expiry and revocation, rejection of forged cookies, reservation expiry,
 one-time login links, input hardening, the audit log, and migration of databases from older versions.
 `tests/test_event_code.py` covers hiding names, the registration check and the limits on code guessing.
-`tests/test_layout_templates.py` covers templates: the built-in examples, saving, replacing
+`tests/test_layout_templates.py` covers templates: copying the examples once, saving, replacing
 and deleting, loading only before registration opens, occupied seats, broken files and odd ids.
 `tests/test_owasp.py` covers the fixes from the OWASP Top 10 review: limits per IPv6 network, the
 audit log's privacy and retention, participant logout, input checks, 503 responses, and the

@@ -1,5 +1,5 @@
-"""Seat layout templates: built-in examples, saving an event's layout, loading one
-before registration opens, and broken or hostile template files."""
+"""Seat layout templates: the examples (copied once, then ordinary templates), saving an
+event's layout, loading one before registration opens, and broken or hostile files."""
 
 import json
 import os
@@ -15,7 +15,8 @@ from tests.helpers import EVENT_CODE, set_event_code
 
 ADMIN_PW = "s3cret"
 ROOT = Path(__file__).parent.parent
-BUILTIN = ROOT / "lanparty" / "layout_templates"
+EXAMPLES = ROOT / "lanparty" / "layout_templates"
+EXAMPLE_IDS = {"small-lan", "community-hall", "large-hall"}
 
 
 @pytest.fixture
@@ -65,10 +66,10 @@ def audit_actions(admin):
     return [e["action"] for e in admin.get("/api/admin/audit").get_json()["entries"]]
 
 
-# --- built-in examples -------------------------------------------------------------
+# --- examples ----------------------------------------------------------------------
 
-def test_three_builtin_examples_are_valid_and_translated(app):
-    files = sorted(BUILTIN.glob("*.json"))
+def test_three_examples_are_valid_and_translated(app):
+    files = sorted(EXAMPLES.glob("*.json"))
     assert [f.stem for f in files] == ["community-hall", "large-hall", "small-lan"]
     for path in files:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -78,10 +79,10 @@ def test_three_builtin_examples_are_valid_and_translated(app):
             assert all(text.strip() for text in data[field].values())
 
 
-def test_admins_see_the_builtin_templates_in_their_language(admin):
+def test_admins_see_the_examples_in_their_language(admin):
     found = templates(admin)
-    assert {k: (v["seats"], v["builtin"], v["problem"]) for k, v in found.items()} == {
-        "small-lan": (16, True, None), "community-hall": (48, True, None), "large-hall": (120, True, None)}
+    assert {k: (v["seats"], v["problem"]) for k, v in found.items()} == {
+        "small-lan": (16, None), "community-hall": (48, None), "large-hall": (120, None)}
     assert found["small-lan"]["name"] == "Small LAN (16 seats)"
     assert found["small-lan"]["layout"]["area"] == {"width": 14, "height": 8}
     assert templates(admin, **{"X-Lang": "de-DE"})["small-lan"]["name"] == "Kleine LAN (16 Plätze)"
@@ -188,9 +189,9 @@ def test_saving_writes_the_stored_layout_as_a_custom_template(admin, folder):
     assert res.get_json() == {"id": "halle-2-sud", "replaced": False}
     data = json.loads((folder / "halle-2-sud.json").read_text(encoding="utf-8"))
     assert data == {"name": "Halle 2 (Süd)", "description": "Unsere Halle", "layout": stored}
-    assert [p.name for p in folder.iterdir()] == ["halle-2-sud.json"]   # no temp files left
-    listed = templates(admin)["halle-2-sud"]
-    assert listed["builtin"] is False and listed["seats"] == 32
+    files = {p.name for p in folder.iterdir()}
+    assert files == {"halle-2-sud.json", tpl.EXAMPLES_MARKER} | {f"{i}.json" for i in EXAMPLE_IDS}  # no temp files
+    assert templates(admin)["halle-2-sud"]["seats"] == 32
     assert "layout.template_saved" in audit_actions(admin)
     # and it loads into another event
     draft = new_draft(admin)
@@ -213,18 +214,51 @@ def test_saving_an_existing_name_asks_before_replacing(admin, folder):
     assert len(json.loads((folder / "hall.json").read_text())["layout"]["groups"]) == 1
 
 
-def test_builtin_templates_cant_be_replaced_or_deleted(admin):
-    res = admin.post(f"/api/admin/layout-templates?event={first_event(admin)}",
-                     json={"name": "Small LAN", "overwrite": True})
-    assert res.status_code == 400 and "built-in" in res.get_json()["error"]
-    assert admin.delete("/api/admin/layout-templates/small-lan").status_code == 400
-    assert (BUILTIN / "small-lan.json").is_file()
+def test_the_examples_are_copied_into_the_folder_once(admin, folder):
+    assert not folder.exists()
+    assert set(templates(admin)) == EXAMPLE_IDS
+    for source in EXAMPLES.glob("*.json"):
+        assert (folder / source.name).read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    assert (folder / tpl.EXAMPLES_MARKER).is_file()
+
+
+def test_examples_can_be_deleted_and_stay_deleted(app, admin, folder):
+    templates(admin)
+    assert admin.delete("/api/admin/layout-templates/small-lan").status_code == 200
+    assert not (folder / "small-lan.json").exists()
+    assert "small-lan" not in templates(admin)
+    # also for a freshly started app on the same folder
+    again = create_app({**app.config, "TESTING": True})
+    client = again.test_client()
+    client.post("/api/admin/login", json={"name": "Test Admin", "password": ADMIN_PW})
+    assert "small-lan" not in templates(client)
+    # deleting the marker brings missing examples back, without touching the others
+    (folder / "large-hall.json").write_text(json.dumps({"name": "Mine", "layout": lay.DEFAULT_LAYOUT}))
+    (folder / tpl.EXAMPLES_MARKER).unlink()
+    found = templates(admin)
+    assert "small-lan" in found and found["large-hall"]["name"] == "Mine"
+
+
+def test_examples_can_be_replaced(admin, folder):
+    templates(admin)
+    event = first_event(admin)
+    path = f"/api/admin/layout-templates?event={event}"
+    res = admin.post(path, json={"name": "Our small LAN", "description": "", "replace": "small-lan"})
+    assert res.status_code == 200, res.get_json()
+    assert res.get_json() == {"id": "small-lan", "replaced": True}
+    data = json.loads((folder / "small-lan.json").read_text(encoding="utf-8"))
+    assert data["name"] == "Our small LAN"
+    assert data["layout"] == admin.get(f"/api/admin/layout?event={event}").get_json()
+    assert "our-small-lan.json" not in {p.name for p in folder.iterdir()}
+    # saving under the example's file name asks first, like any other template
+    assert admin.post(path, json={"name": "Small LAN"}).status_code == 409
+    assert admin.post(path, json={"name": "x", "replace": "no-such-template"}).status_code == 404
 
 
 @pytest.mark.parametrize("body", [
     {}, {"name": ""}, {"name": "   "}, {"name": "x" * 61}, {"name": 5}, {"name": "ok", "description": "x" * 301},
     {"name": "ok", "description": 1}, {"name": "ok", "overwrite": "yes"}, {"name": "a\x1bb"},
-    {"name": "ok", "description": "tab\there"},
+    {"name": "ok", "description": "tab\there"}, {"name": "ok", "replace": "../small-lan"}, {"name": "ok", "replace": 5},
 ])
 def test_invalid_save_requests(admin, folder, body):
     assert admin.post(f"/api/admin/layout-templates?event={first_event(admin)}", json=body).status_code == 400
@@ -238,12 +272,23 @@ def test_descriptions_may_have_line_breaks(admin):
 
 
 def test_the_number_of_saved_templates_is_capped(admin, folder, monkeypatch):
-    monkeypatch.setattr(tpl, "MAX_CUSTOM_TEMPLATES", 2)
+    monkeypatch.setattr(tpl, "MAX_TEMPLATES", 5)      # three examples + two
     path = f"/api/admin/layout-templates?event={first_event(admin)}"
     assert admin.post(path, json={"name": "one"}).status_code == 200
     assert admin.post(path, json={"name": "two"}).status_code == 200
     assert admin.post(path, json={"name": "three"}).status_code == 400
     assert admin.post(path, json={"name": "two", "overwrite": True}).status_code == 200   # replacing is fine
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores file permissions")
+def test_without_a_writable_folder_there_are_just_no_examples(admin, folder):
+    folder.mkdir()
+    folder.chmod(0o500)
+    try:
+        res = admin.get("/api/admin/layout-templates")
+        assert res.status_code == 200 and res.get_json()["templates"] == []
+    finally:
+        folder.chmod(0o700)
 
 
 @pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores file permissions")
@@ -295,21 +340,19 @@ def test_broken_files_are_listed_with_their_problem_and_cant_be_loaded(admin, fo
     (folder / "not-an-object.json").write_text("[]")
     (folder / "bad-layout.json").write_text(json.dumps({"name": "Bad", "layout": {"area": {"width": 1, "height": 1}}}))
     (folder / "Bad Name.json").write_text(json.dumps(good))
-    (folder / "small-lan.json").write_text(json.dumps(good))               # clashes with a built-in one
+    (folder / "small-lan.json").write_text(json.dumps(good))               # an example's name: kept as it is
     (folder / "huge.json").write_text(" " * (tpl.MAX_FILE_BYTES + 1))
     (folder / "binary.json").write_bytes(b"\xff\xfe\x00")
     (folder / ".tmp-x.json").write_text("{")                              # a temp file: ignored
     (folder / "readme.txt").write_text("not a template")                 # ignored
     listed = admin.get("/api/admin/layout-templates").get_json()["templates"]
-    problems = {t["id"]: t["problem"] for t in listed if not t["builtin"]}
-    assert problems.pop("fine") is None
-    assert set(problems) == {"not-json", "not-an-object", "bad-layout", "invalid:Bad Name.json",
-                             "conflict:small-lan.json", "huge", "binary"}
+    problems = {t["id"]: t["problem"] for t in listed if t["problem"]}
+    assert set(problems) == {"not-json", "not-an-object", "bad-layout", "invalid:Bad Name.json", "huge", "binary"}
     assert len(listed) == len({t["id"] for t in listed})               # ids stay unique (select values)
     assert all(problems.values())
-    assert templates(admin)["small-lan"]["builtin"] is True           # the built-in one still works
+    assert templates(admin)["small-lan"]["name"] == "Fine"            # not overwritten by the example
     draft = new_draft(admin)
-    for template_id in ("not-json", "bad-layout", "huge", "binary", "conflict:small-lan.json"):
+    for template_id in ("not-json", "bad-layout", "huge", "binary", "invalid:Bad Name.json"):
         assert load_template(admin, draft, template_id).status_code == 404
     assert load_template(admin, draft, "fine").status_code == 200
 

@@ -52,7 +52,7 @@ in one place, instead of in a group chat, a spreadsheet and a PayPal inbox.
 - **Seat layout editor:** drag groups of two-person tables and area elements into place on a grid.
   Seats are numbered automatically (A1, A2, …), and people keep their seats when you rearrange.
 - **Layout templates:** save a seat layout and load it into the next event. Three examples
-  (16, 48 and 120 seats) are included.
+  (16, 48 and 120 seats) are included to start from, change or delete.
 - **Several events:** prepare the next LAN in advance. Each event opens on its registration date
   and is archived when it ends.
 - **Themes:** give each event its own look; a retro terminal theme is included, and you can add
@@ -310,10 +310,13 @@ layout editor shows them with a small preview.
   in the future. Once people can reserve seats, change the layout in the editor instead. As with
   a normal save, a template that would remove an occupied seat is refused.
 - **Save as template…** stores the event's *saved* layout under a name, with an optional
-  description. Save or discard unsaved changes in the editor first. Saving under an existing name
-  asks before replacing that template; **Delete template** removes one you saved.
-- Three examples come with the app and can't be changed or deleted: *Small LAN* (16 seats),
-  *Community hall* (48 seats) and *Large hall* (120 seats).
+  description. Save or discard unsaved changes in the editor first. Tick *Replace "…"* to write
+  over the selected template instead of adding a new one; saving under an existing name also asks
+  before replacing. **Delete template** removes the selected template.
+- Three examples come with the app: *Small LAN* (16 seats), *Community hall* (48 seats) and
+  *Large hall* (120 seats). They are copied into the template folder the first time it is used
+  and are then ordinary templates: change or delete them like your own. Deleted examples don't
+  come back; to restore missing ones, delete the file `.examples-copied` in the folder.
 
 Saved templates are JSON files in `LAYOUT_TEMPLATES_DIR`, named after the template
 (`Hall 2 (South)` → `hall-2-south.json`):
