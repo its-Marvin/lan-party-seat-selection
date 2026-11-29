@@ -8,11 +8,12 @@ in one place, instead of in a group chat, a spreadsheet and a PayPal inbox.
 
 ## Contents
 
-- [What it does](#what-it-does) · [Why use it](#why-use-it) · [Quick start](#quick-start)
-- [Configuration](#configuration) · [Events](#events) · [Event code](#event-code) ·
-  [Languages](#languages) · [Seat layout](#seat-layout)
-- [How it works](#how-it-works): [Participants](#participants) · [Admins](#admins) · [Mail](#mail)
-- [Deployment notes](#deployment-notes) · [License](#license)
+- [What it does](#what-it-does)
+- [Why use it](#why-use-it)
+- [Quick start](#quick-start)
+- [Additional infos](#configuration)
+- [Deployment notes](#deployment-notes)
+- [License](#license)
 - For developers and operators, in [DEVELOPMENT.md](DEVELOPMENT.md): [Docker](DEVELOPMENT.md#docker) ·
   [API](DEVELOPMENT.md#api) · [Security](DEVELOPMENT.md#security) · [Tests](DEVELOPMENT.md#tests) ·
   [Continuous integration](DEVELOPMENT.md#continuous-integration)
@@ -103,7 +104,12 @@ arrange the seat layout, and **set an event code**. Until there is a code, regis
 The first event is created automatically and is open straight away; see [Events](#events) for
 planning the next one.
 
+<details>
+  <summary>Additional infos</summary>
+
 ## Configuration
+<details>
+  <summary>show</summary>
 
 Most settings are made on the admin pages (see [Admins](#admins)). Environment variables set up
 the server; the ones marked ⚙ are only the **defaults** of settings that admins can change on
@@ -145,7 +151,11 @@ Admins change everything else in the admin UI, separately for each event:
 - the **event code** (see below)
 - the seat layout (see below)
 
+</details>
+
 ## Events
+<details>
+  <summary>show</summary>
 
 The app can hold several events, for example last summer's party, the one that is open now, and
 the next one that is already being planned. Each event has its own settings, seat layout, event
@@ -179,7 +189,11 @@ are logged out on the public page and register again for the next event.
 Databases from versions before multi-event support are migrated automatically: everything becomes
 the first event, which stays open.
 
+</details>
+
 ## Event code
+<details>
+  <summary>show</summary>
 
 The event code is 4–6 letters or digits that you share with your guests, for example in the
 invitation. **The app is secure by default: until an admin sets a code, registration is
@@ -202,7 +216,11 @@ from that IP are checked at all, whether entered on the page, sent with the seat
 registration. Since the code is shared with every guest, treat it as a barrier against spam and
 curious strangers, not as a password. Use 6 characters.
 
+</details>
+
 ## Languages
+<details>
+  <summary>show</summary>
 
 The pages and mails are available in **English (en-US)**, **German (de-DE)**, **Spanish (es-ES)**,
 **French (fr-FR)**, **Danish (da-DK)**, **Swedish (sv-SE)**, **Italian (it-IT)**, **Portuguese
@@ -237,7 +255,11 @@ To change a text or add a language:
 translation is no longer used, when placeholders differ between languages, or when a language is
 missing a plural form, its catalog on a page or its mail formats.
 
+</details>
+
 ## Seat layout
+<details>
+  <summary>show</summary>
 
 The layout editor in the admin area shows the event area as a grid. One grid square is the width
 of one seat.
@@ -275,7 +297,11 @@ When you save, the server checks the layout again and protects seats that are al
 
 Limits: at most 60 groups, 60 tables per group, 1000 seats in total and 100 area elements.
 
+</details>
+
 ## How it works
+<details>
+  <summary>show</summary>
 
 ### Participants
 1. Register with name and email. Each email address can only be registered once. With mail on,
@@ -365,7 +391,11 @@ session, and `ADMIN_PASSWORD` works again.
     attempts at guessing the event code. Security-relevant entries are highlighted. Entries are
     deleted after 365 days by default.
 
+</details>
+
 ## Mail
+<details>
+  <summary>show</summary>
 
 Mail is optional and off by default; without it the app works as described above. An admin turns
 it on at `/admin/mail` (SMTP server, sender address, and the site address on `/admin/settings`,
@@ -404,6 +434,10 @@ a pass finished recently (for health checks); the admin pages warn when it isn't
 **Maintenance:** `python -m lanparty.manage test-mail you@example.com` sends a test mail with the
 saved settings; `python -m lanparty.manage reset-admin-password` deletes every admin account and
 session, so `ADMIN_PASSWORD` works again (start mode).
+
+</details>
+
+</details>
 
 ## Deployment notes
 
