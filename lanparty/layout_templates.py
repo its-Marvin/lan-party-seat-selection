@@ -28,7 +28,7 @@ import unicodedata
 from flask import current_app
 
 from . import layout as lay
-from .db import has_unstorable_text
+from .db import has_unstorable_text, write_transaction
 from .i18n import DEFAULT_LANGUAGE, request_language, tr
 
 TEMPLATE_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
@@ -91,9 +91,12 @@ def _write(folder: Path, target: Path, content: str) -> None:
 def ensure_examples() -> None:
     """Copy the examples into the templates folder, once per folder.
 
-    Files that already exist are kept. Workers doing this at the same time write
-    the same content, so no lock is needed. If the folder can't be written, the
-    app works without examples (logged once per process).
+    Files that already exist are kept. The copy runs under the global write lock,
+    like saving and deleting templates, and the marker is checked again under it:
+    otherwise a worker that saw no marker could, after a pause, overwrite an
+    admin's replacement of an example or bring back a deleted one. Call it
+    outside ``write_transaction()`` (the endpoints do, before their own). If the
+    folder can't be written, the app works without examples (logged once per process).
     """
     folder = custom_dir()
     marker = folder / EXAMPLES_MARKER
@@ -102,13 +105,16 @@ def ensure_examples() -> None:
     try:
         if marker.exists():
             return
-        folder.mkdir(parents=True, exist_ok=True)
-        for source in sorted(examples_dir().glob("*.json")):
-            target = folder / source.name
-            if not target.exists():
-                _write(folder, target, source.read_text(encoding="utf-8"))
-        marker.write_text("The example templates were copied here. "
-                          "Delete this file to get missing examples back.\n", encoding="utf-8")
+        with write_transaction():
+            if marker.exists():     # another worker finished meanwhile
+                return
+            folder.mkdir(parents=True, exist_ok=True)
+            for source in sorted(examples_dir().glob("*.json")):
+                target = folder / source.name
+                if not target.exists():
+                    _write(folder, target, source.read_text(encoding="utf-8"))
+            marker.write_text("The example templates were copied here. "
+                              "Delete this file to get missing examples back.\n", encoding="utf-8")
     except OSError as exc:
         _examples_failed.add(str(folder))
         current_app.logger.warning("layout template examples not copied to %s: %s", folder, exc)
@@ -155,8 +161,8 @@ def _read(path: Path) -> Template:
 
 def discover() -> dict[str, Template]:
     """All templates by id. A file with a name no template can have gets the id
-    ``invalid:<file>`` (listed with its problem, never loadable), so ids stay unique."""
-    ensure_examples()
+    ``invalid:<file>`` (listed with its problem, never loadable), so ids stay unique.
+    Callers run ``ensure_examples()`` first (it can't run inside a write transaction)."""
     found: dict[str, Template] = {}
     root = custom_dir()
     try:

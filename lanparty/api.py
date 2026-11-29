@@ -1226,6 +1226,13 @@ def admin_put_layout():
     return jsonify(event_id=event_id, layout=lay.load(event_id), moved=moves)
 
 
+def require_event_exists(event_id: int) -> None:
+    """Call inside a write transaction: the event may have been deleted since
+    ``admin_event_id()`` checked it (``lay.load`` would then return the default layout)."""
+    if get_db().execute("SELECT 1 FROM events WHERE id = ?", (event_id,)).fetchone() is None:
+        raise ApiError(404, tr("Event not found."))
+
+
 def store_layout(event_id: int, new: dict) -> dict:
     """Save a validated layout for an event; call inside ``write_transaction()``.
 
@@ -1233,6 +1240,7 @@ def store_layout(event_id: int, new: dict) -> dict:
     be reserved in between (participants' seat changes use the same lock).
     Returns the seat renames; a layout that would drop occupied seats is a 409.
     """
+    require_event_exists(event_id)
     occupants = get_db().execute(
         "SELECT seat, name FROM users WHERE event_id = ? AND seat IS NOT NULL ORDER BY seat",
         (event_id,),
@@ -1255,6 +1263,7 @@ TEMPLATE_STATUSES = ("draft", "upcoming")   # registration hasn't opened yet
 @bp.get("/admin/layout-templates")
 @admin_required
 def admin_layout_templates():
+    tpl.ensure_examples()
     found = sorted(tpl.discover().values(), key=lambda t: (t.name.casefold(), t.id))
     return jsonify(templates=[t.public() for t in found])
 
@@ -1269,10 +1278,12 @@ def admin_save_layout_template():
     except tpl.TemplateError as err:
         raise ApiError(400, str(err)) from None
     event_id = admin_event_id()
+    tpl.ensure_examples()   # takes the write lock itself, so not inside the block below
     try:
         # the write lock serialises template writes across workers, so "exists?"
         # and the write can't interleave with another admin saving the same name
         with write_transaction():
+            require_event_exists(event_id)
             template_id, replaced = tpl.save(name, description, lay.load(event_id), overwrite, replace)
             sec.record_audit(actor(), "layout.template_saved", event_id=event_id, template=template_id,
                              name=name, replaced=replaced)
@@ -1292,6 +1303,7 @@ def admin_save_layout_template():
 @bp.delete("/admin/layout-templates/<template_id>")
 @admin_required
 def admin_delete_layout_template(template_id):
+    tpl.ensure_examples()   # first, so a later first copy can't bring the template back
     try:
         with write_transaction():
             if not tpl.delete(template_id):
@@ -1309,6 +1321,7 @@ def admin_delete_layout_template(template_id):
 def admin_load_layout_template():
     """Replace the event's layout with a template while registration hasn't opened."""
     data = json_body()
+    tpl.ensure_examples()
     template = tpl.get(data.get("template"))
     if template is None:
         raise ApiError(404, tr("Template not found."))

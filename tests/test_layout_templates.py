@@ -405,3 +405,70 @@ def test_a_deeply_nested_file_is_a_problem_not_a_crash(admin, folder):
     res = admin.get("/api/admin/layout-templates")
     assert res.status_code == 200
     assert "not valid JSON" in templates(admin)["deep"]["problem"]
+
+
+# --- review PR #16, round 2 ----------------------------------------------------------
+
+def deleting_the_event_after_the_check(monkeypatch):
+    """admin_event_id() finds the event; another admin deletes it right after."""
+    from lanparty import api, events as ev
+    from lanparty.db import get_db
+    real = api.admin_event_id
+
+    def check_then_delete():
+        event_id = real()
+        ev.delete(event_id)
+        get_db().commit()
+        return event_id
+
+    monkeypatch.setattr(api, "admin_event_id", check_then_delete)
+
+
+def test_saving_a_template_from_a_deleted_event_writes_nothing(admin, folder, monkeypatch):
+    draft = new_draft(admin)
+    templates(admin)                                   # the examples are in place
+    before = (folder / "small-lan.json").read_text(encoding="utf-8")
+    deleting_the_event_after_the_check(monkeypatch)
+    res = admin.post(f"/api/admin/layout-templates?event={draft}",
+                     json={"name": "x", "replace": "small-lan"})
+    assert res.status_code == 404
+    # not overwritten with the default layout lay.load() falls back to
+    assert (folder / "small-lan.json").read_text(encoding="utf-8") == before
+
+
+def test_loading_a_template_into_a_deleted_event_is_not_found(admin, monkeypatch):
+    draft = new_draft(admin)
+    deleting_the_event_after_the_check(monkeypatch)
+    assert load_template(admin, draft, "small-lan").status_code == 404
+
+
+def test_saving_a_layout_for_a_deleted_event_is_not_found(admin, monkeypatch):
+    draft = new_draft(admin)
+    layout = admin.get(f"/api/admin/layout?event={draft}").get_json()
+    deleting_the_event_after_the_check(monkeypatch)
+    assert admin.put(f"/api/admin/layout?event={draft}", json=layout).status_code == 404
+
+
+def test_examples_are_copied_under_the_write_lock_and_rechecked(admin, folder, monkeypatch):
+    """A worker that saw no marker must not, after waiting, restore an example that
+    another worker copied and an admin deleted meanwhile."""
+    from contextlib import contextmanager
+    real = tpl.write_transaction
+    entered = []
+
+    @contextmanager
+    def others_finish_first():
+        # while this worker waits for the lock: another one copies the examples,
+        # then an admin deletes one
+        folder.mkdir(exist_ok=True)
+        for source in EXAMPLES.glob("*.json"):
+            (folder / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+        (folder / tpl.EXAMPLES_MARKER).write_text("done")
+        (folder / "small-lan.json").unlink()
+        with real() as db:
+            entered.append(True)
+            yield db
+
+    monkeypatch.setattr(tpl, "write_transaction", others_finish_first)
+    assert set(templates(admin)) == {"community-hall", "large-hall"}
+    assert entered and not (folder / "small-lan.json").exists()

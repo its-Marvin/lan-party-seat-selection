@@ -69,6 +69,9 @@ window.LayoutTemplates = (() => {
     byId("delete-template").disabled = st.busy;
     // templates are made from the stored layout, never from an unsaved draft
     byId("save-template").disabled = !ready || window.LayoutEditor.isDirty() || st.busy;
+    // an open form follows the same rule (and stays locked while its own save runs)
+    byId("template-form").querySelector("button.primary").disabled =
+      !ready || window.LayoutEditor.isDirty() || st.busy;
     const hint = byId("template-hint");
     const status = st.statusOf.get(editorEvent());
     const text = window.LayoutEditor.isDirty() ? t("admin.template.saveFirst")
@@ -122,7 +125,11 @@ window.LayoutTemplates = (() => {
     const form = event.target;
     const msg = byId("template-msg");
     showMessage(msg, "");
-    if (!window.LayoutEditor.isReady() || window.LayoutEditor.isDirty()) { render(); return; }
+    // not while the editor saves or loads a template: the stored layout is about to change
+    if (!window.LayoutEditor.isReady() || window.LayoutEditor.isSaving() || window.LayoutEditor.isDirty()) {
+      render();
+      return;
+    }
     const body = { name: form.name.value, description: form.description.value };
     if (form.replace.checked && form.dataset.replace) body.replace = form.dataset.replace;
     const path = `/admin/layout-templates?event=${encodeURIComponent(editorEvent())}`;

@@ -98,7 +98,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/locales/*.js` | Browser catalogs (one per language in `LANGUAGES`), plain JSON inside `I18N.add(...)`; server catalogs in `lanparty/locales/<lang>.json` |
 | `lanparty/static/theme.js` | Auto/Light/Dark colour mode → `data-mode` on `<html>`, `?theme=<id>` preview; loaded **without defer** in `<head>` |
 | `lanparty/themes.py` | Theme discovery (built-in `lanparty/themes/<id>/`, custom `THEMES_DIR`), validation (both `data-mode` blocks required), `get()` |
-| `lanparty/layout_templates.py` | Seat layout templates in `LAYOUT_TEMPLATES_DIR`: `ensure_examples()` (copies the examples once, marker `.examples-copied`), `discover()` (unusable files listed with `problem`), `get(id)`, `slug(name)`, `validate_new()`, `save(…, replace)` / `delete()` (call inside `write_transaction()`) |
+| `lanparty/layout_templates.py` | Seat layout templates in `LAYOUT_TEMPLATES_DIR`: `ensure_examples()` (copies the examples once, marker `.examples-copied`, under the write lock: endpoints call it **before** their own `write_transaction()`), `discover()` (unusable files listed with `problem`), `get(id)`, `slug(name)`, `validate_new()`, `save(…, replace)` / `delete()` (call inside `write_transaction()`) |
 | `lanparty/layout_templates/` | The three examples `small-lan` (16 seats), `community-hall` (48), `large-hall` (120), with `name`/`description` per language; only the source for `ensure_examples()` |
 | `lanparty/static/layout-templates.js` | Template panel in the layout card (`window.LayoutTemplates`: list, preview via `buildArea`, load/save/delete) |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
@@ -182,7 +182,10 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   unusable name get the id `invalid:<file>` so list ids stay unique. Template files get the same text checks as request bodies (`has_unstorable_text`).
   The examples are **not**
   special: the owner wants admins to change and delete them. They are copied into the folder once
-  (marker file), never overwritten, and a deleted example doesn't come back. In the UI,
+  (marker file, re-checked under the write lock), never overwritten, and a deleted example doesn't
+  come back. Anything that reads an event's layout or settings to write under the lock first calls
+  `api.require_event_exists()` there (`store_layout()` does): `lay.load()` of a deleted event
+  returns the default layout. The template form follows the editor's save lock too. In the UI,
   loading uses the editor's save lock (`LayoutEditor.applyTemplate`) and holds it until the reload has
   finished, so event switches and other saves wait for it.
 - Unpaid reservations expire after `reservation_hours` (default 48; 0 = never). The window
