@@ -17,14 +17,16 @@ RUN pip install -r docker/requirements-docker.txt
 
 COPY lanparty ./lanparty
 
-# run unprivileged; custom themes are mounted at /data/themes
+# run unprivileged; custom themes are mounted at /data/themes, saved layout
+# templates live in the volume at /data/layout-templates
 RUN useradd --system --uid 10001 --no-create-home --home-dir /app lanparty \
-    && mkdir -p /data/themes && chown -R lanparty /data
+    && mkdir -p /data/themes /data/layout-templates && chown -R lanparty /data
 USER lanparty
 
 # number of gunicorn worker processes (gunicorn reads WEB_CONCURRENCY)
 ENV WEB_CONCURRENCY=4 \
-    THEMES_DIR=/data/themes
+    THEMES_DIR=/data/themes \
+    LAYOUT_TEMPLATES_DIR=/data/layout-templates
 
 EXPOSE 8000
 

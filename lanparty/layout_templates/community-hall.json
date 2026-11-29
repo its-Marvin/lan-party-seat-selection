@@ -1,0 +1,100 @@
+{
+  "name": {
+    "en-US": "Community hall (48 seats)",
+    "de-DE": "Gemeindesaal (48 Plätze)",
+    "es-ES": "Salón comunitario (48 puestos)",
+    "fr-FR": "Salle des fêtes (48 places)",
+    "da-DK": "Forsamlingshus (48 pladser)",
+    "sv-SE": "Samlingslokal (48 platser)",
+    "it-IT": "Sala comunale (48 posti)",
+    "pt-PT": "Salão comunitário (48 lugares)",
+    "pl-PL": "Świetlica (48 miejsc)"
+  },
+  "description": {
+    "en-US": "Three rows of tables with a sleeping area, food and drinks, windows and a door.",
+    "de-DE": "Drei Tischreihen mit Schlafbereich, Essen & Getränken, Fenstern und einer Tür.",
+    "es-ES": "Tres filas de mesas con zona de descanso, comida y bebida, ventanas y una puerta.",
+    "fr-FR": "Trois rangées de tables avec coin nuit, espace repas et boissons, fenêtres et une porte.",
+    "da-DK": "Tre rækker borde med soveområde, mad og drikke, vinduer og en dør.",
+    "sv-SE": "Tre bordsrader med sovplats, mat och dryck, fönster och en dörr.",
+    "it-IT": "Tre file di tavoli con zona notte, cibo e bevande, finestre e una porta.",
+    "pt-PT": "Três filas de mesas com zona de dormir, comida e bebidas, janelas e uma porta.",
+    "pl-PL": "Trzy rzędy stołów ze strefą snu, jedzeniem i napojami, oknami i drzwiami."
+  },
+  "layout": {
+    "area": {
+      "width": 26,
+      "height": 14
+    },
+    "groups": [
+      {
+        "id": "g-a",
+        "label": "A",
+        "name": "",
+        "x": 2,
+        "y": 2,
+        "tables": 8,
+        "per_row": 4,
+        "orientation": "horizontal"
+      },
+      {
+        "id": "g-b",
+        "label": "B",
+        "name": "",
+        "x": 2,
+        "y": 6,
+        "tables": 8,
+        "per_row": 4,
+        "orientation": "horizontal"
+      },
+      {
+        "id": "g-c",
+        "label": "C",
+        "name": "",
+        "x": 2,
+        "y": 10,
+        "tables": 8,
+        "per_row": 4,
+        "orientation": "horizontal"
+      }
+    ],
+    "items": [
+      {
+        "id": "i-window",
+        "type": "window",
+        "label": "",
+        "x": 2,
+        "y": 0,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "id": "i-sleep",
+        "type": "sleeping",
+        "label": "",
+        "x": 14,
+        "y": 2,
+        "w": 10,
+        "h": 6
+      },
+      {
+        "id": "i-food",
+        "type": "food",
+        "label": "",
+        "x": 14,
+        "y": 10,
+        "w": 6,
+        "h": 3
+      },
+      {
+        "id": "i-door",
+        "type": "door",
+        "label": "",
+        "x": 25,
+        "y": 10,
+        "w": 1,
+        "h": 3
+      }
+    ]
+  }
+}
