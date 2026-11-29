@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Translations for the browser pages (English and German).
+ * Translations for the browser pages (the languages in LANGUAGES, one catalog each).
  *
  *   t("key", {name: "Alice"})   → text from the catalog, {name} filled in
  *   t("key", {count: 3})        → picks "key.one" / "key.other" (Intl.PluralRules)
@@ -21,7 +21,7 @@
  */
 window.I18N = (() => {
   const KEY = "lanparty.lang";
-  const LANGUAGES = ["en-US", "de-DE"];
+  const LANGUAGES = ["en-US", "de-DE", "es-ES", "fr-FR", "da-DK", "sv-SE", "it-IT", "pt-PT", "pl-PL"];
   const FALLBACK = "en-US";
   const catalogs = {};
 

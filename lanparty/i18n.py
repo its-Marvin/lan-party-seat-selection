@@ -19,7 +19,7 @@ import string
 
 from flask import has_request_context, request
 
-LANGUAGES = ("en-US", "de-DE")
+LANGUAGES = ("en-US", "de-DE", "es-ES", "fr-FR", "da-DK", "sv-SE", "it-IT", "pt-PT", "pl-PL")
 DEFAULT_LANGUAGE = "en-US"
 LOCALES = Path(__file__).parent / "locales"
 
@@ -36,8 +36,12 @@ def request_language() -> str:
     wanted = request.headers.get("X-Lang", "")
     if wanted in LANGUAGES:
         return wanted
-    best = request.accept_languages.best_match(["en-US", "en", "de-DE", "de"])
-    return "de-DE" if best and best.startswith("de") else DEFAULT_LANGUAGE
+    # "de", "de-AT", "fr-CA" … count as the language we have for that base
+    offers = [form for lang in LANGUAGES for form in (lang, lang.split("-")[0])]
+    best = request.accept_languages.best_match(offers)
+    if not best:
+        return DEFAULT_LANGUAGE
+    return next(lang for lang in LANGUAGES if lang.split("-")[0] == best.split("-")[0])
 
 
 def tr(template: str, **params) -> str:

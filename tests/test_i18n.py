@@ -64,8 +64,46 @@ def test_api_errors_follow_the_requested_language(app):
     assert client.post("/api/register", json=body, headers={"Accept-Language": "de-AT,de;q=0.9"}).get_json()["error"] == \
         "Der Name muss 2 bis 60 Zeichen lang sein."
     # an unknown X-Lang falls back to Accept-Language, then English
-    assert client.post("/api/register", json=body, headers={"X-Lang": "xx", "Accept-Language": "fr"}).get_json()["error"] == \
+    assert client.post("/api/register", json=body, headers={"X-Lang": "xx", "Accept-Language": "ja"}).get_json()["error"] == \
         "Name must be between 2 and 60 characters."
+
+
+@pytest.mark.parametrize("accept, lang", [
+    ("fr-CA,fr;q=0.9", "fr-FR"), ("es-MX", "es-ES"), ("pt-BR,pt;q=0.8", "pt-PT"), ("sv", "sv-SE"),
+    ("da-DK", "da-DK"), ("it-CH", "it-IT"), ("pl", "pl-PL"), ("de-AT", "de-DE"), ("ja,fr;q=0.5", "fr-FR"),
+    ("ja", "en-US"), ("en-GB", "en-US"),
+])
+def test_accept_language_picks_the_language_with_that_base(app, accept, lang):
+    from lanparty.i18n import request_language
+    with app.test_request_context(headers={"Accept-Language": accept}):
+        assert request_language() == lang
+
+
+def test_every_language_has_its_own_mail_date_and_money_format():
+    from datetime import datetime
+    from lanparty import mail, notify
+    moment = datetime(2026, 12, 12, 14, 5)          # a Saturday
+    expected = {
+        "en-US": ("Sat, Dec 12, 2026, 2:05 PM", "€1,234.50"),
+        "de-DE": ("Sa., 12.12.2026, 14:05 Uhr", "1.234,50\u00a0€"),
+        "es-ES": ("sáb., 12/12/2026, 14:05", "1.234,50\u00a0€"),
+        "fr-FR": ("sam. 12/12/2026 à 14:05", "1\u202f234,50\u00a0€"),
+        "da-DK": ("lør. 12.12.2026 kl. 14.05", "1.234,50\u00a0€"),
+        "sv-SE": ("lör 2026-12-12 kl. 14:05", "1\u00a0234,50\u00a0€"),
+        "it-IT": ("sab 12/12/2026, 14:05", "1.234,50\u00a0€"),
+        "pt-PT": ("sáb., 12/12/2026, 14:05", "1\u00a0234,50\u00a0€"),
+        "pl-PL": ("sob., 12.12.2026, 14:05", "1\u00a0234,50\u00a0€"),
+    }
+    assert set(expected) == set(LANGUAGES)
+    for lang, (date, money) in expected.items():
+        assert mail.format_local(moment, lang) == date
+        assert notify._money(123450, lang) == money
+
+
+@pytest.mark.parametrize("lang", [lang for lang in LANGUAGES if lang != "en-US"])
+def test_mail_greetings_end_with_a_comma(lang):
+    # the next sentence starts in lower case in every language (see AGENTS.md)
+    assert catalog(lang)["Hi {name},"].endswith(",")
 
 
 def test_formatted_messages_are_translated(app):
@@ -122,13 +160,29 @@ def used_keys() -> set[str]:
     return keys
 
 
-def test_browser_catalogs_have_the_same_keys_and_placeholders():
-    english, german = js_catalog("en-US"), js_catalog("de-DE")
-    assert sorted(set(english) ^ set(german)) == []
-    wrong = [k for k in english if js_placeholders(english[k]) != js_placeholders(german[k])]
-    assert wrong == []
-    plural_bases = {k.rsplit(".", 1)[0] for k in english if k.endswith((".one", ".other"))}
+# CLDR plural categories a language uses beyond "one" and "other" (Intl.PluralRules picks
+# them; a missing form falls back to "other", which would read wrong)
+EXTRA_PLURAL_FORMS = {"pl-PL": ("few", "many")}
+
+
+@pytest.mark.parametrize("lang", [lang for lang in LANGUAGES if lang != "en-US"])
+def test_browser_catalogs_have_the_same_keys_and_placeholders(lang):
+    english, other = js_catalog("en-US"), js_catalog(lang)
+    plural_bases = {k[:-4] for k in english if k.endswith(".one")}
     assert all(f"{base}.other" in english for base in plural_bases)
+    expected = set(english) | {f"{b}.{f}" for b in plural_bases for f in EXTRA_PLURAL_FORMS.get(lang, ())}
+    assert sorted(set(other) ^ expected) == []
+    reference = {k: english.get(k) or english[k.rsplit(".", 1)[0] + ".other"] for k in other}
+    wrong = [k for k in other if js_placeholders(reference[k]) != js_placeholders(other[k])]
+    assert wrong == []
+
+
+def test_the_browser_and_the_server_offer_the_same_languages():
+    script = (STATIC / "i18n.js").read_text()
+    listed = json.loads(re.search(r"const LANGUAGES = (\[[^\]]*\]);", script).group(1))
+    assert listed == list(LANGUAGES)
+    for lang in LANGUAGES:
+        assert (STATIC / "locales" / f"{lang}.js").is_file()
 
 
 def test_every_used_key_exists_and_every_key_is_used():
@@ -156,6 +210,9 @@ def test_pages_load_the_translation_scripts_before_the_app(app):
              ("/admin/security", "admin-security.js"))
     for page, script in pages:
         html = client.get(page).get_data(as_text=True)
-        order = [html.index(name) for name in ("i18n.js", "locales/en-US.js", "locales/de-DE.js", "common.js", script)]
+        catalogs = [f"locales/{lang}.js" for lang in LANGUAGES]
+        order = [html.index(name) for name in ("i18n.js", *catalogs, "common.js", script)]
         assert order == sorted(order)
         assert 'id="lang-select"' in html
+        selector = html.split('id="lang-select"', 1)[1].split("</select>", 1)[0]
+        assert sorted(re.findall(r'<option value="([\w-]+)"', selector)) == sorted(LANGUAGES)

@@ -7,4 +7,4 @@ instance/
 
 # Docker deployment
 .env
-/themes/
+/docker/themes/

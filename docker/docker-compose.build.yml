@@ -2,7 +2,9 @@
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 services:
   app:
-    build: .
+    build:
+      context: ..                  # the repository root
+      dockerfile: docker/Dockerfile
     image: lanparty-seat-selection:local
   scheduler:
     image: lanparty-seat-selection:local

@@ -207,13 +207,26 @@ def palette(theme_id: str) -> dict:
 
 # --- dates ------------------------------------------------------------------------------
 
-WEEKDAYS_DE = ("Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.")
+# How mails write a date and time in each language (the web page uses Intl for this).
+# {wd} = abbreviated weekday, then day, month, year, hour and minute.
+DATE_FORMATS = {
+    "de-DE": (("Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa.", "So."), "{wd}, {d:02}.{m:02}.{y}, {H:02}:{M:02} Uhr"),
+    "es-ES": (("lun.", "mar.", "mié.", "jue.", "vie.", "sáb.", "dom."), "{wd}, {d:02}/{m:02}/{y}, {H:02}:{M:02}"),
+    "fr-FR": (("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."), "{wd} {d:02}/{m:02}/{y} à {H:02}:{M:02}"),
+    "da-DK": (("man.", "tirs.", "ons.", "tors.", "fre.", "lør.", "søn."), "{wd} {d:02}.{m:02}.{y} kl. {H:02}.{M:02}"),
+    "sv-SE": (("mån", "tis", "ons", "tors", "fre", "lör", "sön"), "{wd} {y}-{m:02}-{d:02} kl. {H:02}:{M:02}"),
+    "it-IT": (("lun", "mar", "mer", "gio", "ven", "sab", "dom"), "{wd} {d:02}/{m:02}/{y}, {H:02}:{M:02}"),
+    "pt-PT": (("seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom."), "{wd}, {d:02}/{m:02}/{y}, {H:02}:{M:02}"),
+    "pl-PL": (("pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."), "{wd}, {d:02}.{m:02}.{y}, {H:02}:{M:02}"),
+}
 
 
 def format_local(value: datetime, lang: str) -> str:
     """A local (event time zone) date and time, written the way the web page does."""
-    if lang == "de-DE":
-        return f"{WEEKDAYS_DE[value.weekday()]}, {value:%d.%m.%Y, %H:%M} Uhr"
+    if lang in DATE_FORMATS:
+        weekdays, pattern = DATE_FORMATS[lang]
+        return pattern.format(wd=weekdays[value.weekday()], d=value.day, m=value.month, y=value.year,
+                              H=value.hour, M=value.minute)
     hour = value.hour % 12 or 12
     return f"{value:%a, %b} {value.day}, {value.year}, {hour}:{value:%M} {'AM' if value.hour < 12 else 'PM'}"
 

@@ -310,17 +310,17 @@ def test_dependabot_watches_every_ecosystem():
 
 def test_dependencies_are_audited_in_ci():
     tests = (ROOT / ".github/workflows/tests.yml").read_text()
-    assert "pip-audit -r requirements-docker.txt" in tests
+    assert "pip-audit -r docker/requirements-docker.txt" in tests
     assert "schedule:" in tests          # also when nothing is pushed
-    dockerfile = (ROOT / "Dockerfile").read_text()
+    dockerfile = (ROOT / "docker/Dockerfile").read_text()
     # the image installs exactly what is audited
-    assert "pip install -r requirements-docker.txt" in dockerfile
-    assert "-r requirements.txt" in (ROOT / "requirements-docker.txt").read_text()
+    assert "pip install -r docker/requirements-docker.txt" in dockerfile
+    assert "-r ../requirements.txt" in (ROOT / "docker/requirements-docker.txt").read_text()
     assert re.search(r"^FROM python:[\w.-]+@sha256:[0-9a-f]{64}$", dockerfile, re.M)
 
 
 def test_compose_drops_privileges():
-    compose = (ROOT / "docker-compose.yml").read_text()
+    compose = (ROOT / "docker/docker-compose.yml").read_text()
     app_service = compose.split("\n  app:\n", 1)[1]
     db_service = compose.split("\n  db:\n", 1)[1].split("\n  app:\n", 1)[0]
     for needed in ("read_only: true", "cap_drop: [ALL]", "no-new-privileges:true", "tmpfs:"):
