@@ -3,7 +3,8 @@
 #   docker compose up -d
 # The image is built by GitHub Actions. To build it from this checkout instead:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-# Custom themes go in docker/themes/ (mounted read-only).
+# Custom themes go in docker/themes/ (mounted read-only). Seat layout templates that
+# admins save are kept in the layout-templates volume (survives updates and `down`).
 name: lanparty
 
 services:
@@ -45,7 +46,8 @@ services:
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
     volumes:
       - ./themes:/data/themes:ro
-    # nothing in the container is writable except a small /tmp (gunicorn's heartbeat files)
+      - layout-templates:/data/layout-templates
+    # nothing else in the container is writable except a small /tmp (gunicorn's heartbeat files)
     read_only: true
     tmpfs: ["/tmp:size=16m"]
     cap_drop: [ALL]
@@ -78,3 +80,4 @@ services:
 
 volumes:
   db-data:
+  layout-templates:

@@ -60,6 +60,12 @@ Other variables from [Configuration](README.md#configuration) can be added to th
   `docker compose exec db pg_dump -U lanparty lanparty > backup.sql`.
 - **Custom themes** go into `themes/<id>/` next to the compose file (`docker/themes/` in a
   checkout), which is mounted read-only as `THEMES_DIR`.
+- **Layout templates** that admins save live in the `layout-templates` volume, mounted at
+  `/data/layout-templates` (`LAYOUT_TEMPLATES_DIR`). It survives updates and `docker compose down`
+  like `db-data`; it is the only writable path of the app container besides `/tmp`. To copy a
+  template in or out: `docker compose cp app:/data/layout-templates/hall.json .` (or the other way
+  round). Back it up with
+  `docker run --rm -v lanparty_layout-templates:/t -v "$PWD":/b alpine tar czf /b/templates.tgz -C /t .`.
 - **Coming from a checkout where the compose file was in the repository root:** move `.env` and
   `themes/` into `docker/` and run Compose from there. The project name is fixed (`lanparty`), so
   the `db-data` volume and its data carry over.
@@ -127,9 +133,13 @@ All endpoints are under `/api` and use JSON.
 | POST   | `/admin/participant-access` | admin | `{action: login_links \| personal_links \| devices, resend}` for `?event=`: void login links, replace personal links (and mail new ones), or log out every device → `{count, mailed}` |
 | GET    | `/admin/security/checks` | admin | The security checks `[{id, level: ok \| info \| warn, text}]` |
 | GET/PUT| `/admin/layout` | admin | Read or replace the seat layout; `PUT` returns `{layout, moved}` |
+| GET    | `/admin/layout-templates` | admin | Templates `[{id, name, description, builtin, problem, layout, groups, seats}]`; built-in first. Unusable files have a `problem` (and `layout: null`) |
+| POST   | `/admin/layout-templates` | admin | `{name, description?, overwrite?}`: save the **stored** layout of `?event=` as a template → `{id, replaced}`. 409 if the name exists and `overwrite` isn't `true`, 400 for a built-in name, 503 if the folder isn't writable |
+| DELETE | `/admin/layout-templates/<id>` | admin | Delete a saved template (built-in ones: 400) |
+| POST   | `/admin/layout/template` | admin | `{template: id}`: replace the layout of `?event=` with a template → `{layout, moved}`. Only while the event is a draft or upcoming (409 otherwise), and never when it would remove an occupied seat (409) |
 
 The event-specific admin endpoints (`/admin/users`, `/admin/seats`, `/admin/settings`,
-`/admin/layout`, `/admin/messages`, `/admin/participant-access`) take `?event=<id>`. Without it they use the active event, otherwise the next
+`/admin/layout`, `/admin/layout/template`, `/admin/layout-templates` (POST), `/admin/messages`, `/admin/participant-access`) take `?event=<id>`. Without it they use the active event, otherwise the next
 upcoming one, otherwise the newest. Changing participants or the layout of an archived event
 returns 409.
 
@@ -180,6 +190,7 @@ What the app protects against, and how:
 | Mail server credentials | The SMTP password is write-only in the admin area (never sent back) and never logged; changes are audited as "(changed)". |
 | Caching of personal data | `Cache-Control: no-store` on all API responses. |
 | SQL injection | Only parameterised queries. |
+| Path traversal through layout templates | Template ids must match `[a-z0-9][a-z0-9_-]{0,39}`; file names are derived from the name (`slug()`), never taken from the request. Files over 256 KB are not read, and every layout is validated like one saved in the editor. Writes go to a temporary file that is renamed, under the global write lock. |
 
 The rate-limit tables store keyed hashes of IP addresses, not the addresses themselves. The
 audit log keeps only the network of admin login attempts and event-code lockouts (IPv4 `/24`,
@@ -223,6 +234,8 @@ and renumbering when a group is renamed. `tests/test_security.py` covers the pro
 rate limits, session expiry and revocation, rejection of forged cookies, reservation expiry,
 one-time login links, input hardening, the audit log, and migration of databases from older versions.
 `tests/test_event_code.py` covers hiding names, the registration check and the limits on code guessing.
+`tests/test_layout_templates.py` covers templates: the built-in examples, saving, replacing
+and deleting, loading only before registration opens, occupied seats, broken files and odd ids.
 `tests/test_owasp.py` covers the fixes from the OWASP Top 10 review: limits per IPv6 network, the
 audit log's privacy and retention, participant logout, input checks, 503 responses, and the
 supply-chain and container settings.

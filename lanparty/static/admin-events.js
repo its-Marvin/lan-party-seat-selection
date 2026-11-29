@@ -56,6 +56,7 @@ async function checkSession() {
   await loadEvents();
   await loadSettings();
   if (!window.LayoutEditor.isDirty()) await window.LayoutEditor.load(currentEvent);
+  window.LayoutTemplates.refresh().catch((err) => showMessage($("template-msg"), err.message));
   await loadUsers();
 }
 
@@ -77,6 +78,7 @@ async function loadEvents({ background = false } = {}) {
       : t("admin.event.option", { name: e.event_name, status: statusLabel(e.status) }))));
   }
   renderEventStatus();
+  window.LayoutTemplates.setStatuses(eventsCache);
   if (gone && goneEvent !== currentEvent) {
     // Deleted by someone else: switch like a manual pick (asks about unsaved
     // work). If the admin keeps the draft, saving it fails instead of silently
@@ -131,7 +133,7 @@ async function switchEvent(eventId, force = false) {
   // the previous event's participants (and their action buttons) must not stay usable
   clearUsers();
   showMessage($("event-msg"), "");
-  for (const id of ["settings-msg", "layout-msg", "users-msg"]) showMessage($(id), "");
+  for (const id of ["settings-msg", "layout-msg", "template-msg", "users-msg"]) showMessage($(id), "");
   renderEventStatus();
   // Load every panel even if one fails: a panel that couldn't load stays locked
   // or empty (settings form, layout save, participants) instead of keeping the

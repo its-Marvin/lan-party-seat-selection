@@ -29,8 +29,9 @@ Requirements from the owner: **no Java**, tests and README required.
   `docker/Dockerfile.dockerignore` (BuildKit reads `<Dockerfile>.dockerignore`; patterns are relative
   to the root, so use `**/` for nested files). `docker/docker-compose.yml` (pulls
   `ghcr.io/its-marvin/lan-party-seat-selection:${LANPARTY_VERSION}` + postgres:17-alpine, secrets from
-  `docker/.env`, see `docker/.env.example`, custom themes in `docker/themes/`) is run from inside
-  `docker/`. `docker/docker-compose.build.yml` is the override that builds from the checkout instead
+  `docker/.env`, see `docker/.env.example`, custom themes in `docker/themes/`, saved layout templates
+  in the named volume `layout-templates` at `/data/layout-templates`, the app container's only
+  writable path besides `/tmp`) is run from inside `docker/`. `docker/docker-compose.build.yml` is the override that builds from the checkout instead
   (`context: ..`).
 - CI: `.github/workflows/tests.yml` (every branch push; SQLite on 3.11/3.13 and Postgres 17) and
   `docker.yml` (PRs: build only; a **published release** whose tag is on `main`: checks that,
@@ -54,7 +55,7 @@ Requirements from the owner: **no Java**, tests and README required.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest -q                                   # ~490 tests, ~16 s
+.venv/bin/pytest -q                                   # ~540 tests, ~17 s
 # the same suite on PostgreSQL (~30 s; a schema per test, sqlite_only tests skipped):
 docker run -d --rm --name lanparty-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
 LANPARTY_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres .venv/bin/pytest -q
@@ -97,8 +98,11 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/locales/*.js` | Browser catalogs (one per language in `LANGUAGES`), plain JSON inside `I18N.add(...)`; server catalogs in `lanparty/locales/<lang>.json` |
 | `lanparty/static/theme.js` | Auto/Light/Dark colour mode → `data-mode` on `<html>`, `?theme=<id>` preview; loaded **without defer** in `<head>` |
 | `lanparty/themes.py` | Theme discovery (built-in `lanparty/themes/<id>/`, custom `THEMES_DIR`), validation (both `data-mode` blocks required), `get()` |
+| `lanparty/layout_templates.py` | Seat layout templates: `discover()` (built-in `lanparty/layout_templates/*.json` first, then `LAYOUT_TEMPLATES_DIR`; unusable files listed with `problem`), `get(id)`, `slug(name)`, `validate_new()`, `save()` / `delete()` (call inside `write_transaction()`) |
+| `lanparty/layout_templates/` | The three built-in examples `small-lan` (16 seats), `community-hall` (48), `large-hall` (120); `name`/`description` per language |
+| `lanparty/static/layout-templates.js` | Template panel in the layout card (`window.LayoutTemplates`: list, preview via `buildArea`, load/save/delete) |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
-| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review) |
+| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates` |
 
 ## Rules that must not break
 
@@ -168,6 +172,15 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   label (`plan_seat_moves`, mirrored in `layout-editor.js` `seatTargets()`). Renames use a
   two-pass rename with a `~` temp prefix. A layout save that would drop occupied seats returns 409.
 - Area items (door, window, sleeping, food, other) may overlap each other but not groups.
+- Layout templates: loading one (`POST /admin/layout/template`) is allowed only while the event is
+  `draft` or `upcoming`, re-checked **inside** `write_transaction()`, and goes through
+  `api.store_layout()` like a normal layout save (409 when occupied seats would be lost; seats map
+  through the group ids, so a template reusing `g-a`/`g-b` keeps people seated). Saving takes the
+  event's **stored** layout, never a draft from the request. Template file writes happen under the
+  write lock (it serialises the workers; `os.replace` from a temp file). File names come only from
+  `slug(name)` and ids must match `TEMPLATE_ID_RE`; unusable files get unique ids (`invalid:…`,
+  `conflict:…`) so list ids stay unique. Built-in templates can't be replaced or deleted. In the UI,
+  loading uses the editor's save lock (`LayoutEditor.applyTemplate`), so event switches wait for it.
 - Unpaid reservations expire after `reservation_hours` (default 48; 0 = never). The window
   counts from the **first** pick and is not reset by switching seats.
 - Participants may switch seats **even after paying** (the payment moves with them; this is
@@ -338,9 +351,10 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   (confirmation within 2 h, payment request, reminders, seat confirmation with a personal link,
   admin messages, themed mails, scheduler service), admin areas `/admin/events`, `/settings`,
   `/mail`, `/security` (admin accounts with own passwords, sessions, participant access, checks), default
-  payment window one week. The PR after #14 moved the Docker files into `docker/`, split the
+  payment window one week. #15 moved the Docker files into `docker/`, split the
   developer docs into `DEVELOPMENT.md` (README with a table of contents) and added es-ES, fr-FR,
-  da-DK, sv-SE, it-IT, pt-PT and pl-PL. After the stack went wrong (see below), #3 and #4 reached `main`
+  da-DK, sv-SE, it-IT, pt-PT and pl-PL. The PR after #15 added seat layout templates
+  (`layout_templates.py`, three built-in examples, `LAYOUT_TEMPLATES_DIR`, Docker volume). After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.

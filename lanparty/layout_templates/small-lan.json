@@ -1,0 +1,71 @@
+{
+  "name": {
+    "en-US": "Small LAN (16 seats)",
+    "de-DE": "Kleine LAN (16 Plätze)",
+    "es-ES": "LAN pequeña (16 puestos)",
+    "fr-FR": "Petite LAN (16 places)",
+    "da-DK": "Lille LAN (16 pladser)",
+    "sv-SE": "Liten LAN (16 platser)",
+    "it-IT": "LAN piccola (16 posti)",
+    "pt-PT": "LAN pequena (16 lugares)",
+    "pl-PL": "Mały LAN (16 miejsc)"
+  },
+  "description": {
+    "en-US": "One block of eight tables with a door, a window and a food corner. Fits a living room or a small club room.",
+    "de-DE": "Ein Block aus acht Tischen mit Tür, Fenster und Essensecke. Passt in ein Wohnzimmer oder einen kleinen Vereinsraum.",
+    "es-ES": "Un bloque de ocho mesas con puerta, ventana y rincón de comida. Cabe en un salón o en un local pequeño.",
+    "fr-FR": "Un bloc de huit tables avec porte, fenêtre et coin repas. Convient à un salon ou à une petite salle associative.",
+    "da-DK": "Én blok med otte borde, en dør, et vindue og et madhjørne. Passer til en stue eller et lille klublokale.",
+    "sv-SE": "Ett block med åtta bord, en dörr, ett fönster och en mathörna. Passar ett vardagsrum eller en liten föreningslokal.",
+    "it-IT": "Un blocco di otto tavoli con porta, finestra e angolo cibo. Adatto a un soggiorno o a una piccola sala.",
+    "pt-PT": "Um bloco de oito mesas com porta, janela e canto de comida. Cabe numa sala de estar ou numa pequena sala de associação.",
+    "pl-PL": "Jeden blok ośmiu stołów z drzwiami, oknem i kącikiem z jedzeniem. Pasuje do salonu lub małej sali klubowej."
+  },
+  "layout": {
+    "area": {
+      "width": 14,
+      "height": 8
+    },
+    "groups": [
+      {
+        "id": "g-a",
+        "label": "A",
+        "name": "",
+        "x": 3,
+        "y": 3,
+        "tables": 8,
+        "per_row": 4,
+        "orientation": "horizontal"
+      }
+    ],
+    "items": [
+      {
+        "id": "i-door",
+        "type": "door",
+        "label": "",
+        "x": 0,
+        "y": 5,
+        "w": 1,
+        "h": 2
+      },
+      {
+        "id": "i-window",
+        "type": "window",
+        "label": "",
+        "x": 3,
+        "y": 0,
+        "w": 8,
+        "h": 1
+      },
+      {
+        "id": "i-food",
+        "type": "food",
+        "label": "",
+        "x": 12,
+        "y": 1,
+        "w": 2,
+        "h": 3
+      }
+    ]
+  }
+}

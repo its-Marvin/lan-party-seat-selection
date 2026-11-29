@@ -14,6 +14,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from . import appsettings
 from . import events as ev
 from . import layout as lay
+from . import layout_templates as tpl
 from . import mail
 from . import notify
 from . import security as sec
@@ -1239,21 +1240,105 @@ def admin_get_layout():
 def admin_put_layout():
     new = lay.validate(json_body())
     event_id = admin_event_id()
-    # Read the current layout and occupants and save under one write lock, so no
-    # seat can be reserved in between (participants' seat changes use the same lock).
-    with write_transaction() as db:
+    with write_transaction():
         require_not_archived(event_id)
-        occupants = db.execute(
-            "SELECT seat, name FROM users WHERE event_id = ? AND seat IS NOT NULL ORDER BY seat",
-            (event_id,),
-        ).fetchall()
-        moves, lost = lay.plan_seat_moves(lay.load(event_id), new, [r["seat"] for r in occupants])
-        if lost:
-            who = ", ".join(f"{r['seat']} ({r['name']})" for r in occupants if r["seat"] in lost)
-            raise ApiError(
-                409, tr("This layout would remove occupied seats: {who}. Move those people first.", who=who)
-            )
-        lay.save(new, moves, event_id)
+        moves = store_layout(event_id, new)
     sec.audit(actor(), "layout.saved", event_id=event_id, groups=len(new["groups"]),
               items=len(new["items"]), seats=len(lay.seat_ids(new)), renumbered=moves)
+    return jsonify(event_id=event_id, layout=lay.load(event_id), moved=moves)
+
+
+def store_layout(event_id: int, new: dict) -> dict:
+    """Save a validated layout for an event; call inside ``write_transaction()``.
+
+    The current layout and occupants are read under the same lock, so no seat can
+    be reserved in between (participants' seat changes use the same lock).
+    Returns the seat renames; a layout that would drop occupied seats is a 409.
+    """
+    occupants = get_db().execute(
+        "SELECT seat, name FROM users WHERE event_id = ? AND seat IS NOT NULL ORDER BY seat",
+        (event_id,),
+    ).fetchall()
+    moves, lost = lay.plan_seat_moves(lay.load(event_id), new, [r["seat"] for r in occupants])
+    if lost:
+        who = ", ".join(f"{r['seat']} ({r['name']})" for r in occupants if r["seat"] in lost)
+        raise ApiError(
+            409, tr("This layout would remove occupied seats: {who}. Move those people first.", who=who)
+        )
+    lay.save(new, moves, event_id)
+    return moves
+
+
+# --- layout templates -----------------------------------------------------
+
+TEMPLATE_STATUSES = ("draft", "upcoming")   # registration hasn't opened yet
+
+
+@bp.get("/admin/layout-templates")
+@admin_required
+def admin_layout_templates():
+    found = sorted(tpl.discover().values(), key=lambda t: (not t.builtin, t.name.casefold(), t.id))
+    return jsonify(templates=[t.public() for t in found])
+
+
+@bp.post("/admin/layout-templates")
+@admin_required
+def admin_save_layout_template():
+    """Save the event's stored layout (not an unsaved draft) as a custom template."""
+    try:
+        name, description, overwrite = tpl.validate_new(json_body())
+    except tpl.TemplateError as err:
+        raise ApiError(400, str(err)) from None
+    event_id = admin_event_id()
+    try:
+        # the write lock serialises template writes across workers, so "exists?"
+        # and the write can't interleave with another admin saving the same name
+        with write_transaction():
+            template_id, replaced = tpl.save(name, description, lay.load(event_id), overwrite)
+            sec.record_audit(actor(), "layout.template_saved", event_id=event_id, template=template_id,
+                             name=name, replaced=replaced)
+    except FileExistsError:
+        raise ApiError(409, tr("A template with this name already exists.")) from None
+    except tpl.TemplateError as err:
+        raise ApiError(400, str(err)) from None
+    except OSError as exc:
+        current_app.logger.error("layout template not saved: %s", exc)
+        raise ApiError(503, tr("The template folder can't be written ({error}).",
+                               error=exc.strerror or exc)) from None
+    return jsonify(id=template_id, replaced=replaced)
+
+
+@bp.delete("/admin/layout-templates/<template_id>")
+@admin_required
+def admin_delete_layout_template(template_id):
+    try:
+        with write_transaction():
+            if not tpl.delete(template_id):
+                raise ApiError(404, tr("Template not found."))
+            sec.record_audit(actor(), "layout.template_deleted", template=template_id)
+    except tpl.TemplateError as err:
+        raise ApiError(400, str(err)) from None
+    except OSError as exc:
+        current_app.logger.error("layout template not deleted: %s", exc)
+        raise ApiError(503, tr("The template folder can't be written ({error}).",
+                               error=exc.strerror or exc)) from None
+    return jsonify(ok=True)
+
+
+@bp.post("/admin/layout/template")
+@admin_required
+def admin_load_layout_template():
+    """Replace the event's layout with a template while registration hasn't opened."""
+    data = json_body()
+    template = tpl.get(data.get("template"))
+    if template is None:
+        raise ApiError(404, tr("Template not found."))
+    event_id = admin_event_id()
+    with write_transaction():
+        # the status is read fresh under the lock: registration may have just opened
+        if ev.status(cfg.load(event_id)) not in TEMPLATE_STATUSES:
+            raise ApiError(409, tr("Templates can only be loaded before registration opens."))
+        moves = store_layout(event_id, template.layout)
+        sec.record_audit(actor(), "layout.template_loaded", event_id=event_id, template=template.id,
+                         seats=len(lay.seat_ids(template.layout)), renumbered=moves)
     return jsonify(event_id=event_id, layout=lay.load(event_id), moved=moves)

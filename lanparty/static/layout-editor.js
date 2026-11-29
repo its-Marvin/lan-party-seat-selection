@@ -181,6 +181,8 @@ window.LayoutEditor = (() => {
     byId("save-layout").disabled = !canSave();
     byId("save-layout").textContent = t(ed.saving ? "admin.layout.saving" : "admin.layout.save");
     byId("discard-layout").disabled = !ed.dirty || ed.saving;
+    // the template panel enables its buttons from the same state
+    document.dispatchEvent(new CustomEvent("layout-editor-state"));
   }
 
   function makeInteractive(node, kind, obj, bad, ariaLabel) {
@@ -580,6 +582,35 @@ window.LayoutEditor = (() => {
     });
   });
 
+  /**
+   * Replace the stored layout of the event the editor shows with a template (the
+   * server refuses once registration has opened). Uses the save lock, so the
+   * layout can't be saved and the event not switched while it is pending.
+   * Resolves to the server's answer, or null if it couldn't start.
+   */
+  async function applyTemplate(templateId) {
+    if (ed.saving || ed.loadingEventId !== null || ed.loadFailed || ed.readOnly || !ed.draft) return null;
+    const eventId = ed.eventId;
+    const revision = ed.revision;
+    ed.saving = true;
+    renderSummary();
+    try {
+      const res = await api("POST", `/admin/layout/template?event=${encodeURIComponent(eventId)}`,
+        { template: templateId });
+      document.dispatchEvent(new CustomEvent("layout-saved"));
+      // the confirmation already dropped the draft; edits made while the request
+      // ran are dropped too, since they were based on the replaced layout
+      if (ed.eventId === eventId && ed.loadingEventId === null) {
+        ed.saving = false;
+        await load(eventId);
+      }
+      return { ...res, changedMeanwhile: ed.revision !== revision };
+    } finally {
+      ed.saving = false;
+      renderSummary();
+    }
+  }
+
   /** Archived events: editing still works as a preview, but nothing can be saved. */
   function setReadOnly(readOnly) {
     ed.readOnly = readOnly;
@@ -588,8 +619,11 @@ window.LayoutEditor = (() => {
   }
 
   return {
-    load, setOccupancy, setReadOnly,
+    load, setOccupancy, setReadOnly, applyTemplate,
     isDirty: () => ed.dirty,
+    /** The draft belongs to the event the page shows (no other event loading). */
+    isReady: () => ed.draft !== null && ed.loadingEventId === null && !ed.loadFailed,
+    isReadOnly: () => ed.readOnly,
     isSaving: () => ed.saving,
     eventId: () => ed.eventId,
   };

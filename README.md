@@ -51,6 +51,8 @@ in one place, instead of in a group chat, a spreadsheet and a PayPal inbox.
   paid participants. Every mail comes in the colours of its event's theme.
 - **Seat layout editor:** drag groups of two-person tables and area elements into place on a grid.
   Seats are numbered automatically (A1, A2, …), and people keep their seats when you rearrange.
+- **Layout templates:** save a seat layout and load it into the next event. Three examples
+  (16, 48 and 120 seats) are included.
 - **Several events:** prepare the next LAN in advance. Each event opens on its registration date
   and is archived when it ends.
 - **Themes:** give each event its own look; a retro terminal theme is included, and you can add
@@ -135,6 +137,7 @@ the server; the ones marked ⚙ are only the **defaults** of settings that admin
 | ⚙ `AUDIT_LOG_RETENTION_DAYS` | `365`                     | Audit log entries older than this are deleted (the log names participants and their emails). `0` keeps them forever. |
 | ⚙ `ADMIN_SESSION_IDLE_MINUTES` / `ADMIN_SESSION_MAX_HOURS` | `60` / `12` | An admin session ends after this much inactivity, or after this total time at the latest. |
 | `THEMES_DIR`            | `instance/themes`            | Folder with your own themes, one sub-folder per theme (see [THEMES.md](THEMES.md)). |
+| `LAYOUT_TEMPLATES_DIR`  | `instance/layout-templates`  | Folder where seat layout templates are saved, one JSON file per template (see [Layout templates](#layout-templates)). The app must be able to write to it. |
 | ⚙ `PUBLIC_URL`          | *(empty)*                    | The site's address, e.g. `https://lan.example.com`; links in mails point there. Usually set on `/admin/settings`. |
 | `MAIL_BACKEND`          | *(empty)*                    | Development only: `console` writes mails to the log instead of sending them (the SMTP server can then stay empty). |
 | ⚙ `TIMEZONE` | *(server's local time)*      | IANA time zone of the event dates, e.g. `Europe/Berlin`. Decides when registration opens and when an event is archived. Set it when the server runs in UTC (e.g. in a container). |
@@ -297,6 +300,33 @@ When you save, the server checks the layout again and protects seats that are al
 
 Limits: at most 60 groups, 60 tables per group, 1000 seats in total and 100 area elements.
 
+### Layout templates
+
+Templates let you reuse a seat layout in other events. The **Templates** panel at the top of the
+layout editor shows them with a small preview.
+
+- **Load template** replaces the event's seat layout with the template. This only works **before
+  registration opens**: in a draft event, or an upcoming one whose registration date is still
+  in the future. Once people can reserve seats, change the layout in the editor instead. As with
+  a normal save, a template that would remove an occupied seat is refused.
+- **Save as template…** stores the event's *saved* layout under a name, with an optional
+  description. Save or discard unsaved changes in the editor first. Saving under an existing name
+  asks before replacing that template; **Delete template** removes one you saved.
+- Three examples come with the app and can't be changed or deleted: *Small LAN* (16 seats),
+  *Community hall* (48 seats) and *Large hall* (120 seats).
+
+Saved templates are JSON files in `LAYOUT_TEMPLATES_DIR`, named after the template
+(`Hall 2 (South)` → `hall-2-south.json`):
+
+```json
+{"name": "Hall 2 (South)", "description": "Our usual hall", "layout": {"area": {…}, "groups": […], "items": […]}}
+```
+
+You can copy such files between installations. A file the app can't use, for example invalid JSON
+or a layout with overlapping groups, still shows up in the list with the reason, but can't be
+loaded. In Docker the folder is the `layout-templates` volume (see
+[DEVELOPMENT.md](DEVELOPMENT.md#docker)).
+
 </details>
 
 ## How it works
@@ -457,7 +487,8 @@ session, so `ADMIN_PASSWORD` works again (start mode).
 - Rate limits, sessions and the audit log are stored in the database, so they also work with
   several gunicorn workers. Both databases serialise writes: SQLite with its write lock,
   PostgreSQL with an advisory lock, so seat picks can't overlap.
-- Back up the SQLite file (or the PostgreSQL database) to keep your data. SQLite databases from
+- Back up the SQLite file (or the PostgreSQL database) to keep your data, and the
+  `LAYOUT_TEMPLATES_DIR` folder (Docker: the `layout-templates` volume) to keep saved layout templates. SQLite databases from
   older versions of the app are upgraded automatically at startup, and existing participant
   tokens keep working. There is no automatic copy from SQLite to PostgreSQL: a new PostgreSQL
   database starts empty.

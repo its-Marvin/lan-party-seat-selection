@@ -1,0 +1,139 @@
+{
+  "name": {
+    "en-US": "Large hall (120 seats)",
+    "de-DE": "Große Halle (120 Plätze)",
+    "es-ES": "Pabellón grande (120 puestos)",
+    "fr-FR": "Grande salle (120 places)",
+    "da-DK": "Stor hal (120 pladser)",
+    "sv-SE": "Stor hall (120 platser)",
+    "it-IT": "Sala grande (120 posti)",
+    "pt-PT": "Pavilhão grande (120 lugares)",
+    "pl-PL": "Duża hala (120 miejsc)"
+  },
+  "description": {
+    "en-US": "Six long rows of tables, room for food and drinks and a large sleeping area. Two entrances.",
+    "de-DE": "Sechs lange Tischreihen, Platz für Essen & Getränke und ein großer Schlafbereich. Zwei Eingänge.",
+    "es-ES": "Seis filas largas de mesas, espacio para comida y bebida y una gran zona de descanso. Dos entradas.",
+    "fr-FR": "Six longues rangées de tables, un espace repas et boissons et un grand coin nuit. Deux entrées.",
+    "da-DK": "Seks lange rækker borde, plads til mad og drikke og et stort soveområde. To indgange.",
+    "sv-SE": "Sex långa bordsrader, plats för mat och dryck och en stor sovplats. Två ingångar.",
+    "it-IT": "Sei lunghe file di tavoli, spazio per cibo e bevande e un'ampia zona notte. Due ingressi.",
+    "pt-PT": "Seis filas longas de mesas, espaço para comida e bebidas e uma grande zona de dormir. Duas entradas.",
+    "pl-PL": "Sześć długich rzędów stołów, miejsce na jedzenie i napoje oraz duża strefa snu. Dwa wejścia."
+  },
+  "layout": {
+    "area": {
+      "width": 36,
+      "height": 17
+    },
+    "groups": [
+      {
+        "id": "g-a",
+        "label": "A",
+        "name": "",
+        "x": 2,
+        "y": 3,
+        "tables": 10,
+        "per_row": 5,
+        "orientation": "vertical"
+      },
+      {
+        "id": "g-b",
+        "label": "B",
+        "name": "",
+        "x": 6,
+        "y": 3,
+        "tables": 10,
+        "per_row": 5,
+        "orientation": "vertical"
+      },
+      {
+        "id": "g-c",
+        "label": "C",
+        "name": "",
+        "x": 10,
+        "y": 3,
+        "tables": 10,
+        "per_row": 5,
+        "orientation": "vertical"
+      },
+      {
+        "id": "g-d",
+        "label": "D",
+        "name": "",
+        "x": 14,
+        "y": 3,
+        "tables": 10,
+        "per_row": 5,
+        "orientation": "vertical"
+      },
+      {
+        "id": "g-e",
+        "label": "E",
+        "name": "",
+        "x": 18,
+        "y": 3,
+        "tables": 10,
+        "per_row": 5,
+        "orientation": "vertical"
+      },
+      {
+        "id": "g-f",
+        "label": "F",
+        "name": "",
+        "x": 22,
+        "y": 3,
+        "tables": 10,
+        "per_row": 5,
+        "orientation": "vertical"
+      }
+    ],
+    "items": [
+      {
+        "id": "i-window",
+        "type": "window",
+        "label": "",
+        "x": 2,
+        "y": 0,
+        "w": 22,
+        "h": 1
+      },
+      {
+        "id": "i-food",
+        "type": "food",
+        "label": "",
+        "x": 27,
+        "y": 2,
+        "w": 7,
+        "h": 4
+      },
+      {
+        "id": "i-sleep",
+        "type": "sleeping",
+        "label": "",
+        "x": 27,
+        "y": 8,
+        "w": 7,
+        "h": 8
+      },
+      {
+        "id": "i-door-1",
+        "type": "door",
+        "label": "",
+        "x": 0,
+        "y": 7,
+        "w": 1,
+        "h": 3
+      },
+      {
+        "id": "i-door-2",
+        "type": "door",
+        "label": "",
+        "x": 11,
+        "y": 16,
+        "w": 3,
+        "h": 1
+      }
+    ]
+  }
+}

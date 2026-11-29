@@ -349,6 +349,17 @@ button.seat:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 .editor-toolbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin-bottom: .75rem; }
 .editor-toolbar label { width: 7.5rem; }
 .editor-toolbar .spacer { flex: 1; }
+/* layout templates (top of the layout card) */
+.template-panel { border: 1px solid var(--border); border-radius: calc(8px * var(--radius-scale)); padding: .75rem 1rem; margin-bottom: 1rem; }
+.template-panel h3 { margin: 0 0 .25rem; }
+.template-panel .editor-toolbar { margin-bottom: .5rem; }
+.editor-toolbar label.template-choice { width: auto; flex: 0 1 20rem; min-width: 0; }
+.template-choice select { width: 100%; }
+.template-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: .75rem; align-items: end; margin-bottom: .5rem; }
+.template-preview { --u: 12px; padding: .75rem; max-width: 100%; }
+.template-preview .seat, .template-preview .item-label, .template-preview .group-name { font-size: 0; }
+.template-preview .group-label { font-size: .65rem; }
+.template-preview .item-icon { font-size: calc(var(--u) * .8); }
 .editor { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 1rem; align-items: start; }
 .editor-canvas { --u: 28px; }
 .editor-canvas .area {
@@ -448,6 +459,7 @@ dialog .actions { margin-top: 1rem; }
   .card { padding: 1rem; }
   .seat-map { --u: 30px; padding: 1.5rem .5rem .5rem; }
   .editor-canvas { --u: 24px; }
+  .template-form { grid-template-columns: minmax(0, 1fr); }
   dialog { padding: 1.1rem; }
   .big { font-size: 1.2rem; }
   /* long PayPal addresses wrap instead of widening the dialog */

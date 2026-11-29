@@ -65,6 +65,8 @@ def create_app(config: dict | None = None) -> Flask:
         TIMEZONE=os.environ.get("TIMEZONE", "").strip(),
         # folder with custom themes (one sub-folder per theme, see THEMES.md)
         THEMES_DIR=os.environ.get("THEMES_DIR", str(instance / "themes")),
+        # folder for seat layout templates saved by admins (one JSON file per template)
+        LAYOUT_TEMPLATES_DIR=os.environ.get("LAYOUT_TEMPLATES_DIR", str(instance / "layout-templates")),
     )
     if config:
         app.config.update(config)
@@ -86,6 +88,7 @@ def create_app(config: dict | None = None) -> Flask:
     # absolute, so listing themes (relative to the working directory) and serving
     # their files (send_from_directory, relative to the app) use the same folder
     app.config["THEMES_DIR"] = str(Path(app.config["THEMES_DIR"]).resolve())
+    app.config["LAYOUT_TEMPLATES_DIR"] = str(Path(app.config["LAYOUT_TEMPLATES_DIR"]).resolve())
 
     if app.config["TIMEZONE"]:
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
