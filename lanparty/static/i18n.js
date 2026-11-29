@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Translations for the browser pages (English and German).
+ * Translations for the browser pages (the languages in LANGUAGES, one catalog each).
  *
  *   t("key", {name: "Alice"})   → text from the catalog, {name} filled in
  *   t("key", {count: 3})        → picks "key.one" / "key.other" (Intl.PluralRules)
@@ -21,7 +21,7 @@
  */
 window.I18N = (() => {
   const KEY = "lanparty.lang";
-  const LANGUAGES = ["en-US", "de-DE"];
+  const LANGUAGES = ["en-US", "de-DE", "es-ES", "fr-FR", "da-DK", "sv-SE", "it-IT", "pt-PT", "pl-PL"];
   const FALLBACK = "en-US";
   const catalogs = {};
 
@@ -56,7 +56,8 @@ window.I18N = (() => {
     let text;
     if (typeof params.count === "number") {
       const form = new Intl.PluralRules(lang).select(params.count);
-      text = lookup(`${key}.${form}`) ?? lookup(`${key}.other`);
+      // a text with a {count} placeholder needn't have plural forms (e.g. "attempt {count} failed")
+      text = lookup(`${key}.${form}`) ?? lookup(`${key}.other`) ?? lookup(key);
     } else {
       text = lookup(key);
     }

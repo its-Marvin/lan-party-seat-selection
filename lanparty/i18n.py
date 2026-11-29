@@ -19,7 +19,7 @@ import string
 
 from flask import has_request_context, request
 
-LANGUAGES = ("en-US", "de-DE")
+LANGUAGES = ("en-US", "de-DE", "es-ES", "fr-FR", "da-DK", "sv-SE", "it-IT", "pt-PT", "pl-PL")
 DEFAULT_LANGUAGE = "en-US"
 LOCALES = Path(__file__).parent / "locales"
 
@@ -36,8 +36,22 @@ def request_language() -> str:
     wanted = request.headers.get("X-Lang", "")
     if wanted in LANGUAGES:
         return wanted
-    best = request.accept_languages.best_match(["en-US", "en", "de-DE", "de"])
-    return "de-DE" if best and best.startswith("de") else DEFAULT_LANGUAGE
+    return negotiate(request.accept_languages)
+
+
+def negotiate(accepted) -> str:
+    """The language for an Accept-Language header (werkzeug's parsed list, best quality
+    first). A regional variant counts as the language we have for its base ("fr-CA" →
+    fr-FR), ranked by its own quality, so "fr-CA,en-US;q=0.8" gets French. Ranges with
+    q=0 are refused; "*" and anything unknown fall through to English."""
+    for value, quality in accepted:
+        if quality <= 0:
+            continue
+        base = value.split("-")[0].lower()
+        match = next((lang for lang in LANGUAGES if lang.split("-")[0].lower() == base), None)
+        if match:
+            return match
+    return DEFAULT_LANGUAGE
 
 
 def tr(template: str, **params) -> str:

@@ -12,10 +12,16 @@ from . import mail
 from .i18n import tr_in
 
 
+# Thousands separator per language; all but English write the decimal comma and "€" after
+# the amount, like Intl.NumberFormat on the web page.
+THOUSANDS = {"de-DE": ".", "es-ES": ".", "da-DK": ".", "it-IT": ".", "fr-FR": "\u202f", "sv-SE": "\u00a0",
+             "pt-PT": "\u00a0", "pl-PL": "\u00a0"}
+
+
 def _money(cents: int, lang: str) -> str:
     amount = f"{cents / 100:,.2f}"
-    if lang == "de-DE":
-        return amount.replace(",", " ").replace(".", ",").replace(" ", ".") + " €"
+    if lang in THOUSANDS:
+        return amount.replace(",", " ").replace(".", ",").replace(" ", THOUSANDS[lang]) + "\u00a0€"
     return "€" + amount
 
 

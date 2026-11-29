@@ -1,7 +1,9 @@
-# Run the app with PostgreSQL:   cp .env.example .env   (set the passwords)
-#                                docker compose up -d
+# Run the app with PostgreSQL, from this docker/ folder:
+#   cp .env.example .env      (set the passwords)
+#   docker compose up -d
 # The image is built by GitHub Actions. To build it from this checkout instead:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# Custom themes go in docker/themes/ (mounted read-only).
 name: lanparty
 
 services:

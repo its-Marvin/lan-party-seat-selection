@@ -1,0 +1,18 @@
+# Build context = repository root; BuildKit reads this file for docker/Dockerfile
+.git
+.github
+.venv
+.vscode
+.pytest_cache
+**/__pycache__
+*.pyc
+instance
+docker/themes
+tests
+*.sqlite3
+**/*.sqlite3
+.env
+.env.*
+**/.env
+**/.env.*
+docs

@@ -3,14 +3,14 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /
+    directories: [/, /docker]
     schedule:
       interval: weekly
     groups:
       python:
         patterns: ["*"]
   - package-ecosystem: docker
-    directory: /
+    directory: /docker
     schedule:
       interval: weekly
     ignore:
@@ -18,7 +18,7 @@ updates:
       - dependency-name: python
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: docker-compose
-    directory: /
+    directory: /docker
     schedule:
       interval: weekly
     ignore:

@@ -95,7 +95,7 @@ def test_app_sql_is_portable():
 # --- Docker deployment --------------------------------------------------------------
 
 def test_compose_requires_secrets_and_keeps_the_database_private():
-    compose = (ROOT / "docker-compose.yml").read_text()
+    compose = (ROOT / "docker/docker-compose.yml").read_text()
     assert "${ADMIN_PASSWORD:?" in compose and "${POSTGRES_PASSWORD:?" in compose
     db_service = compose.split("\n  db:\n", 1)[1].split("\n  app:\n", 1)[0]
     assert "ports:" not in db_service  # PostgreSQL is reachable only inside the compose network
@@ -104,16 +104,18 @@ def test_compose_requires_secrets_and_keeps_the_database_private():
     # the password is passed separately, never inside the URL
     url = re.search(r"DATABASE_URL: (\S+)", compose).group(1)
     assert url.startswith("postgresql://") and ":" not in url.split("//", 1)[1].split("@", 1)[0]
-    example = (ROOT / ".env.example").read_text()
+    example = (ROOT / "docker/.env.example").read_text()
     assert re.search(r"^ADMIN_PASSWORD=$", example, re.M) and re.search(r"^POSTGRES_PASSWORD=$", example, re.M)
 
 
 def test_compose_pulls_the_published_image_and_the_override_builds_it():
-    compose = (ROOT / "docker-compose.yml").read_text()
+    compose = (ROOT / "docker/docker-compose.yml").read_text()
     assert "build:" not in compose
     assert "image: ghcr.io/its-marvin/lan-party-seat-selection:${LANPARTY_VERSION:-latest}" in compose
-    override = (ROOT / "docker-compose.build.yml").read_text()
-    assert "build: ." in override and "image: lanparty-seat-selection:local" in override
+    override = (ROOT / "docker/docker-compose.build.yml").read_text()
+    assert "context: .." in override and "dockerfile: docker/Dockerfile" in override
+    assert "image: lanparty-seat-selection:local" in override
+    assert "file: docker/Dockerfile" in (ROOT / ".github/workflows/docker.yml").read_text()
     # the workflow publishes to the image the compose file pulls
     workflow = (ROOT / ".github/workflows/docker.yml").read_text()
     assert "ghcr.io/${GITHUB_REPOSITORY,,}" in workflow
@@ -133,13 +135,18 @@ def test_compose_pulls_the_published_image_and_the_override_builds_it():
 
 
 def test_image_runs_unprivileged_and_leaves_private_files_out():
-    dockerfile = (ROOT / "Dockerfile").read_text()
+    dockerfile = (ROOT / "docker/Dockerfile").read_text()
     assert re.search(r"^USER (?!root)\w+", dockerfile, re.M)
-    ignored = (ROOT / ".dockerignore").read_text().split()
+    ignored = (ROOT / "docker/Dockerfile.dockerignore").read_text().split()
     for private in ("instance", ".env", "*.sqlite3", ".venv", ".git"):
         assert private in ignored
-    # only the top-level themes folder is left out, not the built-in lanparty/themes
-    assert "themes" in ignored and "**/themes" not in ignored
+    assert "**/.env" in ignored                     # docker/.env too: the context is the root
+    # only the compose themes folder is left out, not the built-in lanparty/themes
+    assert "docker/themes" in ignored and "**/themes" not in ignored
+    # nothing Docker-related is left in the repository root
+    for moved in ("Dockerfile", ".dockerignore", "docker-compose.yml", "docker-compose.build.yml",
+                  ".env.example", "requirements-docker.txt"):
+        assert not (ROOT / moved).exists()
     assert ".env" in (ROOT / ".gitignore").read_text().split()
 
 

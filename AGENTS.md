@@ -1,8 +1,9 @@
 # AGENTS.md – notes for coding agents
 
 Handover notes for agents continuing work on this repo. `README.md` covers what the app does for
-users and admins. This file covers how the code fits together and which rules must not break.
-It also records how the owner likes to work and what was decided along the way.
+users and admins, `DEVELOPMENT.md` the API, security model, tests, Docker and CI. This file covers
+how the code fits together and which rules must not break. It also records how the owner likes to
+work and what was decided along the way.
 
 ## What this is
 
@@ -22,10 +23,15 @@ Requirements from the owner: **no Java**, tests and README required.
   psycopg 3 when `DATABASE_URL` is set (Docker deployment). Same queries for both, see below.
   A `DATABASE` passed in `create_app(config)` without `DATABASE_URL` clears an inherited
   `DATABASE_URL`, so tests can never write to a real database from the shell environment.
-- Docker: `Dockerfile` (python:3.13-slim, gunicorn 27 with `--no-control-socket`, non-root) and
-  `docker-compose.yml` (pulls `ghcr.io/its-marvin/lan-party-seat-selection:${LANPARTY_VERSION}`
-  + postgres:17-alpine, secrets from `.env`, see `.env.example`). `docker-compose.build.yml` is the
-  override that builds from the checkout instead.
+- Docker: everything lives in `docker/`, nothing Docker-related in the root (a test checks this).
+  `docker/Dockerfile` (python:3.13-slim, gunicorn 27 with `--no-control-socket`, non-root) is built
+  with the **repository root as context** (`docker build -f docker/Dockerfile .`); its ignore file is
+  `docker/Dockerfile.dockerignore` (BuildKit reads `<Dockerfile>.dockerignore`; patterns are relative
+  to the root, so use `**/` for nested files). `docker/docker-compose.yml` (pulls
+  `ghcr.io/its-marvin/lan-party-seat-selection:${LANPARTY_VERSION}` + postgres:17-alpine, secrets from
+  `docker/.env`, see `docker/.env.example`, custom themes in `docker/themes/`) is run from inside
+  `docker/`. `docker/docker-compose.build.yml` is the override that builds from the checkout instead
+  (`context: ..`).
 - CI: `.github/workflows/tests.yml` (every branch push; SQLite on 3.11/3.13 and Postgres 17) and
   `docker.yml` (PRs: build only; a **published release** whose tag is on `main`: checks that,
   calls tests.yml, then pushes a multi-arch image `:X.Y.Z` to GHCR. A separate `aliases` job in
@@ -40,14 +46,15 @@ Requirements from the owner: **no Java**, tests and README required.
   the first publish, check that the GHCR package is public too (new packages can start private).
 - Supply chain: actions are pinned to **commit SHAs** with a `# vX.Y.Z` comment, and the Python
   base image to a digest; Dependabot (`.github/dependabot.yml`) updates both, plus pip and the
-  compose Postgres image (no majors). `tests/test_owasp.py` fails on an unpinned `uses:`. To add an
+  compose Postgres image (no majors; pip watches `/` and `/docker`, docker and compose `/docker`). `tests/test_owasp.py` fails on an unpinned `uses:`. To add an
   action, look up the release commit (`gh api repos/<o>/<r>/git/ref/tags/<tag>`). The image installs
-  `requirements-docker.txt` (app + gunicorn), which the `audit` job checks with `pip-audit`.
+  `docker/requirements-docker.txt` (`-r ../requirements.txt` + gunicorn), which the `audit` job
+  checks with `pip-audit`.
 - The venv is at `.venv`. There is no system pip, and Node is not installed.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest -q                                   # ~450 tests, ~15 s
+.venv/bin/pytest -q                                   # ~490 tests, ~16 s
 # the same suite on PostgreSQL (~30 s; a schema per test, sqlite_only tests skipped):
 docker run -d --rm --name lanparty-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
 LANPARTY_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres .venv/bin/pytest -q
@@ -87,7 +94,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/layout-editor.js` | Drag-and-drop layout editor (`window.LayoutEditor`) |
 | `lanparty/i18n.py` | Server translations: `tr(template, **params)` (English template = key into `lanparty/locales/<lang>.json`), `tr_in(lang, template, …)` for mails, `N_()` marks constants; language from `X-Lang`, else `Accept-Language` |
 | `lanparty/static/i18n.js` | Browser translations: `t(key, params)`, `tNodes()` (placeholders as DOM nodes), plural via `key.one/.other`, applies `data-i18n*` attributes on DOMContentLoaded; language switch reloads the page |
-| `lanparty/static/locales/*.js` | Browser catalogs (`en-US`, `de-DE`), plain JSON inside `I18N.add(...)` |
+| `lanparty/static/locales/*.js` | Browser catalogs (one per language in `LANGUAGES`), plain JSON inside `I18N.add(...)`; server catalogs in `lanparty/locales/<lang>.json` |
 | `lanparty/static/theme.js` | Auto/Light/Dark colour mode → `data-mode` on `<html>`, `?theme=<id>` preview; loaded **without defer** in `<head>` |
 | `lanparty/themes.py` | Theme discovery (built-in `lanparty/themes/<id>/`, custom `THEMES_DIR`), validation (both `data-mode` blocks required), `get()` |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
@@ -244,14 +251,24 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 ### Translations
 - **No user-visible string literals** in JS or HTML. Use `t("key")` / `tNodes()` in scripts and
   `data-i18n` / `data-i18n-html` / `data-i18n-attr` in HTML (wrap label text in a `<span>` so the
-  input inside the label survives). Add every key to **both** `static/locales/*.js`.
+  input inside the label survives). Add every key to **all nine** `static/locales/*.js`
+  (`LANGUAGES` in `i18n.py` and `i18n.js`: en-US, de-DE, es-ES, fr-FR, da-DK, sv-SE, it-IT, pt-PT,
+  pl-PL). Plural keys need every CLDR form the language uses: Polish has `.one`, `.few`, `.many`
+  and `.other` (`EXTRA_PLURAL_FORMS` in `tests/test_i18n.py`).
 - Server messages that reach users go through `tr("English template {x}", x=…)` (or `N_()` for
-  constants). Add the German text to `lanparty/locales/de-DE.json`. Audit log entries stay English.
+  constants). Add the translation to every `lanparty/locales/<lang>.json`. Server strings have no
+  plural forms, so phrase counts neutrally ("Failed: {count}."). Audit log entries stay English.
 - Don't name a local variable `t` where `t()` is needed (it shadows the global translator).
 - Mail texts use `tr_in(lang, "…")` (found by `tests/test_i18n.py` like `tr`). Greetings end with
-  a comma, so the next sentence starts in lower case in both languages.
-- Dates and money use `window.I18N.lang` (`formatDateTime`, `formatMoney` in `common.js`).
-- German uses informal "du". `tests/test_i18n.py` checks completeness, unused keys and placeholders.
+  a comma, so the next sentence starts in lower case in every language (tested).
+- Dates and money use `window.I18N.lang` (`formatDateTime`, `formatMoney` in `common.js`). Mails
+  format them per language with `mail.DATE_FORMATS` and `notify.THOUSANDS`.
+- Every language addresses people informally (du, tú, tu, ty). `Accept-Language` maps any regional
+  variant to the language with that base (`fr-CA` → fr-FR), keeping its rank (`i18n.negotiate()`:
+  "fr-CA,en-US;q=0.8" is French). `t(key, {count})` uses plural forms when the key has them and
+  the plain key otherwise ("attempt {count} failed"). Every HTML page loads every catalog
+  and lists every language in `#lang-select`. `tests/test_i18n.py` checks completeness, unused keys,
+  placeholders, plural forms, pages and mail formats.
 
 ### Frontend
 - The CSP allows **no inline scripts or inline `style` attributes**. Set styles via CSSOM
@@ -301,7 +318,8 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - Check UI changes in a real browser, not only with unit tests. A Playwright venv lived in the
   session scratchpad, with Chromium cached at `~/.cache/ms-playwright/chromium-1228/`; recreate
   it if it is gone. Test at 1280, 375 and 320 px, in both themes.
-- Keep the README up to date with behaviour and config changes.
+- Keep the README (users and organizers) and `DEVELOPMENT.md` (API, security, tests, Docker, CI) up
+  to date with behaviour and config changes. The README starts with a table of contents.
 - Update this file **inside each PR**, written as the state after that PR is merged (the
   "Current state" section, new rules, the code map). Never leave it for a follow-up PR after
   the merge.
@@ -310,7 +328,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   Playwright at 1280 px (phone: 375 px, scale 2). Never take them from `instance/dev.sqlite3`.
   Retake them when the UI they show changes visibly.
 
-## Current state (2026-11-27)
+## Current state (2026-11-29)
 
 - Everything is merged into `main`: #1 (the app), #2 (mobile layout, paid seat switching,
   Auto/Light/Dark, 7-day login links), #3 (several events, `TIMEZONE`), #4 (per-event themes,
@@ -320,7 +338,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   (confirmation within 2 h, payment request, reminders, seat confirmation with a personal link,
   admin messages, themed mails, scheduler service), admin areas `/admin/events`, `/settings`,
   `/mail`, `/security` (admin accounts with own passwords, sessions, participant access, checks), default
-  payment window one week. After the stack went wrong (see below), #3 and #4 reached `main`
+  payment window one week. The PR after #14 moved the Docker files into `docker/`, split the
+  developer docs into `DEVELOPMENT.md` (README with a table of contents) and added es-ES, fr-FR,
+  da-DK, sv-SE, it-IT, pt-PT and pl-PL. After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.

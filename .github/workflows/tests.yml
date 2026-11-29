@@ -24,7 +24,7 @@ jobs:
           python-version: "3.13"
       - run: pip install pip-audit
       # what the Docker image installs, resolved the same way a release build would
-      - run: pip-audit -r requirements-docker.txt
+      - run: pip-audit -r docker/requirements-docker.txt
 
   sqlite:
     name: SQLite (Python ${{ matrix.python }})

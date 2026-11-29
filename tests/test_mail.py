@@ -456,7 +456,7 @@ def test_timezone_setting_moves_the_event_clock(app, admin):
 def test_compose_runs_the_scheduler_like_the_app():
     from pathlib import Path
 
-    compose = (Path(__file__).parent.parent / "docker-compose.yml").read_text()
+    compose = (Path(__file__).parent.parent / "docker/docker-compose.yml").read_text()
     scheduler = compose.split("\n  scheduler:\n", 1)[1].split("\nvolumes:", 1)[0]
     assert 'command: ["python", "-m", "lanparty.jobs"]' in scheduler
     assert "environment: *app-environment" in scheduler and "environment: &app-environment" in compose
