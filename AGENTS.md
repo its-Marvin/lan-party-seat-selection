@@ -76,7 +76,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 |---|---|
 | `lanparty/__init__.py` | `create_app(config)`: reads config from env, adds security headers (strict CSP), JSON error handlers for `/api`, routes `/`, `/admin`, `/favicon.ico` (204) |
 | `lanparty/api.py` | Blueprint `/api`: participant, login-link, event-code and admin endpoints; `assign_seat()`; reservation expiry in `before_request` |
-| `lanparty/db.py` | `SCHEMA` (SQLite) and `PG_SCHEMA`, `SqliteConnection` / `PgConnection` (sqlite3-style adapter over psycopg), `get_db()`, `write_transaction()`, `read_snapshot()`, `utc_now()`, `IntegrityError`, `_migrate()` |
+| `lanparty/db.py` | `SCHEMA` (SQLite) and `PG_SCHEMA`, `SqliteConnection` / `PgConnection` (sqlite3-style adapter over psycopg), `get_db()`, `write_transaction()`, `read_snapshot()`, `utc_now()`, `IntegrityError`, `has_unstorable_text()` (NUL / lone surrogates; used by `json_body()` and for template files), `_migrate()` |
 | `lanparty/events.py` | Events and their status from dates (`local_now()` in `TIMEZONE`), `active_id()` (cached in `g`), `default_admin_id()`, overlap check, `create()`/`delete()` (no commit) |
 | `lanparty/settings.py` | Per-event settings: `DEFAULTS`, `load(event_id)`, `validate_update(data, event_id)`, `save(values, event_id)` (does **not** commit) |
 | `lanparty/layout.py` | Seat layout model: validation, `seat_ids`, `plan_seat_moves`, `load(event_id)`, `save(layout, moves, event_id)` (no commit) |
@@ -179,10 +179,12 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   event's **stored** layout, never a draft from the request. Template file writes happen under the
   write lock (it serialises the workers; `os.replace` from a temp file). File names come only from
   `slug(name)` (or `replace`, an existing id) and ids must match `TEMPLATE_ID_RE`; files with an
-  unusable name get the id `invalid:<file>` so list ids stay unique. The examples are **not**
+  unusable name get the id `invalid:<file>` so list ids stay unique. Template files get the same text checks as request bodies (`has_unstorable_text`).
+  The examples are **not**
   special: the owner wants admins to change and delete them. They are copied into the folder once
   (marker file), never overwritten, and a deleted example doesn't come back. In the UI,
-  loading uses the editor's save lock (`LayoutEditor.applyTemplate`), so event switches wait for it.
+  loading uses the editor's save lock (`LayoutEditor.applyTemplate`) and holds it until the reload has
+  finished, so event switches and other saves wait for it.
 - Unpaid reservations expire after `reservation_hours` (default 48; 0 = never). The window
   counts from the **first** pick and is not reset by switching seats.
 - Participants may switch seats **even after paying** (the payment moves with them; this is

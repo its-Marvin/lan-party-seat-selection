@@ -382,3 +382,26 @@ def test_the_default_folder_is_in_instance(tmp_path, monkeypatch):
     monkeypatch.delenv("LAYOUT_TEMPLATES_DIR", raising=False)
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "x.sqlite3"), "ADMIN_PASSWORD": ADMIN_PW})
     assert Path(app.config["LAYOUT_TEMPLATES_DIR"]) == Path(app.instance_path).resolve() / "layout-templates"
+
+
+@pytest.mark.parametrize("text", [
+    '{"name": "x", "layout": {"area": {"width": 24, "height": 12}, "groups": [{"id": "g", "label": "A", '
+    '"name": "\\ud800", "x": 0, "y": 0, "tables": 1, "per_row": 1}], "items": []}}',   # lone surrogate
+    '{"name": "a\\u0000b", "layout": %s}' % json.dumps(lay.DEFAULT_LAYOUT),          # NUL in the name
+    '{"name": "x", "extra": {"\\udfff": 1}, "layout": %s}' % json.dumps(lay.DEFAULT_LAYOUT),  # in a key
+])
+def test_files_with_text_the_databases_cant_store_are_refused(admin, folder, text):
+    """Review PR #16: json_body() refuses NUL and lone surrogates in requests, so a file
+    must not bring them in (the layout couldn't be saved or written as UTF-8 again)."""
+    folder.mkdir()
+    (folder / "odd.json").write_text(text, encoding="utf-8")
+    assert "invalid Unicode" in templates(admin)["odd"]["problem"]
+    assert load_template(admin, new_draft(admin), "odd").status_code == 404
+
+
+def test_a_deeply_nested_file_is_a_problem_not_a_crash(admin, folder):
+    folder.mkdir()
+    (folder / "deep.json").write_text("[" * 100_000 + "]" * 100_000)
+    res = admin.get("/api/admin/layout-templates")
+    assert res.status_code == 200
+    assert "not valid JSON" in templates(admin)["deep"]["problem"]

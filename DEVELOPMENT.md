@@ -190,7 +190,7 @@ What the app protects against, and how:
 | Mail server credentials | The SMTP password is write-only in the admin area (never sent back) and never logged; changes are audited as "(changed)". |
 | Caching of personal data | `Cache-Control: no-store` on all API responses. |
 | SQL injection | Only parameterised queries. |
-| Path traversal through layout templates | Template ids must match `[a-z0-9][a-z0-9_-]{0,39}`; file names are derived from the name (`slug()`), never taken from the request. Files over 256 KB are not read, and every layout is validated like one saved in the editor. Writes go to a temporary file that is renamed, under the global write lock. |
+| Path traversal through layout templates | Template ids must match `[a-z0-9][a-z0-9_-]{0,39}`; file names are derived from the name (`slug()`), never taken from the request. Files over 256 KB are not read, files with NUL characters or lone surrogates anywhere are refused (like request bodies), and every layout is validated like one saved in the editor. Writes go to a temporary file that is renamed, under the global write lock. |
 
 The rate-limit tables store keyed hashes of IP addresses, not the addresses themselves. The
 audit log keeps only the network of admin login attempts and event-code lockouts (IPv4 `/24`,

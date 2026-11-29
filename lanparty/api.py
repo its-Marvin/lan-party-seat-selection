@@ -21,7 +21,7 @@ from . import security as sec
 from . import settings as cfg
 from . import themes as th
 from .i18n import N_, request_language, tr
-from .db import IntegrityError, get_db, read_snapshot, utc_now, write_transaction
+from .db import IntegrityError, get_db, has_unstorable_text, read_snapshot, utc_now, write_transaction
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -67,28 +67,6 @@ def _finite_float(text):
     return value
 
 
-# NUL can't be stored in PostgreSQL text; a lone UTF-16 surrogate (\ud800 in JSON)
-# is no character at all and can't be encoded as UTF-8 for either database
-_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
-
-
-def _has_unstorable_text(value) -> bool:
-    """Any string (or key) at any depth with NUL or a lone surrogate. Iterative:
-    json.loads accepts nesting deeper than Python's recursion limit allows a recursive walk."""
-    pending = [value]
-    while pending:
-        item = pending.pop()
-        if isinstance(item, str):
-            if _UNSTORABLE.search(item):
-                return True
-        elif isinstance(item, dict):
-            pending.extend(item.keys())
-            pending.extend(item.values())
-        elif isinstance(item, list):
-            pending.extend(item)
-    return False
-
-
 def json_body() -> dict:
     """Strictly parse a JSON object body (rejects NaN/Infinity, deep nesting, non-JSON
     types, and text that can't be stored: NUL characters and lone surrogates)."""
@@ -101,7 +79,7 @@ def json_body() -> dict:
         raise ApiError(400, tr("Malformed JSON.")) from None
     if not isinstance(data, dict):
         raise ApiError(400, tr("Expected a JSON object."))
-    if _has_unstorable_text(data):
+    if has_unstorable_text(data):
         raise ApiError(400, tr("Text must not contain NUL characters or invalid Unicode."))
     return data
 

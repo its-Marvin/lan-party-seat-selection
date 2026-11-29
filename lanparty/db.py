@@ -435,6 +435,28 @@ def get_db():
     return g.db
 
 
+# NUL can't be stored in PostgreSQL text; a lone UTF-16 surrogate (\ud800 in JSON)
+# is no character at all and can't be encoded as UTF-8 for either database
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+
+
+def has_unstorable_text(value) -> bool:
+    """Any string (or key) at any depth with NUL or a lone surrogate. Iterative:
+    json.loads accepts nesting deeper than Python's recursion limit allows a recursive walk."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            if _UNSTORABLE.search(item):
+                return True
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+    return False
+
+
 @contextmanager
 def write_transaction():
     """Run a read-modify-write sequence atomically across worker processes.

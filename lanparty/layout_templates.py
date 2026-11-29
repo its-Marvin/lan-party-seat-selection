@@ -28,6 +28,7 @@ import unicodedata
 from flask import current_app
 
 from . import layout as lay
+from .db import has_unstorable_text
 from .i18n import DEFAULT_LANGUAGE, request_language, tr
 
 TEMPLATE_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
@@ -133,8 +134,16 @@ def _read(path: Path) -> Template:
     except ValueError as exc:   # also UnicodeDecodeError
         return Template(template_id, template_id, "", None,
                         tr("The file is not valid JSON ({error}).", error=exc))
+    except RecursionError:      # nesting deeper than json.loads can follow
+        return Template(template_id, template_id, "", None,
+                        tr("The file is not valid JSON ({error}).", error="too deeply nested"))
     if not isinstance(data, dict):
         return Template(template_id, template_id, "", None, tr("Expected a JSON object."))
+    # json_body() keeps these out of requests; a file must not bring them in either
+    # (a loaded layout with them could neither be saved again nor written as UTF-8)
+    if has_unstorable_text(data):
+        return Template(template_id, template_id, "", None,
+                        tr("Text must not contain NUL characters or invalid Unicode."))
     name = _text(data.get("name"), MAX_NAME) or template_id
     description = _text(data.get("description"), MAX_DESCRIPTION)
     try:

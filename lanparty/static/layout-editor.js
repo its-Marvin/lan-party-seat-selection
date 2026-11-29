@@ -599,11 +599,11 @@ window.LayoutEditor = (() => {
         { template: templateId });
       document.dispatchEvent(new CustomEvent("layout-saved"));
       // the confirmation already dropped the draft; edits made while the request
-      // ran are dropped too, since they were based on the replaced layout
-      if (ed.eventId === eventId && ed.loadingEventId === null) {
-        ed.saving = false;
-        await load(eventId);
-      }
+      // ran are dropped too, since they were based on the replaced layout. The save
+      // lock stays until the reload is done: released earlier, the event could be
+      // switched meanwhile, and this `finally` would then clear the lock of a save
+      // started there.
+      if (ed.eventId === eventId && ed.loadingEventId === null) await load(eventId);
       return { ...res, changedMeanwhile: ed.revision !== revision };
     } finally {
       ed.saving = false;
