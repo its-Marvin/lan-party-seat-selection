@@ -74,7 +74,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 
 | Path | Role |
 |---|---|
-| `lanparty/__init__.py` | `create_app(config)`: reads config from env, adds security headers (strict CSP), JSON error handlers for `/api`, routes `/` (`public_page_head()`: event name in `<title>`, `og:*` tags, heading), `/admin`, `/favicon.ico` |
+| `lanparty/__init__.py` | `create_app(config)`: reads config from env, adds security headers (strict CSP), JSON error handlers for `/api`, routes `/` (`public_page_head()`: event name in `<title>`, `og:*` tags, heading; reads the event in one `read_snapshot()`), `/admin`, `/favicon.ico` |
 | `lanparty/api.py` | Blueprint `/api`: participant, login-link, event-code and admin endpoints; `assign_seat()`; reservation expiry in `before_request` |
 | `lanparty/db.py` | `SCHEMA` (SQLite) and `PG_SCHEMA`, `SqliteConnection` / `PgConnection` (sqlite3-style adapter over psycopg), `get_db()`, `write_transaction()`, `read_snapshot()`, `utc_now()`, `IntegrityError`, `has_unstorable_text()` (NUL / lone surrogates; used by `json_body()` and for template files), `_migrate()` |
 | `lanparty/events.py` | Events and their status from dates (`local_now()` in `TIMEZONE`), `active_id()` (cached in `g`), `default_admin_id()`, overlap check, `create()`/`delete()` (no commit) |

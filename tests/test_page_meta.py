@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lanparty import create_app
-from tests.helpers import EVENT_CODE, set_event_code, set_event_setting
+from tests.helpers import EVENT_CODE, first_event_id, other_connection, set_event_code, set_event_setting
 
 STATIC = Path(__file__).parent.parent / "lanparty" / "static"
 
@@ -119,6 +119,48 @@ def test_draft_event_is_not_named(app):
     res, page = head(app)
     assert page.title == "LAN Party – Seat Registration"
     assert "Secret Draft" not in res.get_data(as_text=True)
+
+
+def test_event_turned_into_a_draft_meanwhile_is_not_named(app, monkeypatch):
+    """Another worker makes the active event a draft and renames it between the
+    page's choice of event and its reading of the name (PR #17 review): the page
+    must show one consistent state, never the new name of a now unpublished event."""
+    import threading
+
+    from lanparty import settings
+
+    set_event_setting(app, "event_name", "Public LAN")
+    with app.app_context():
+        from lanparty.db import get_db
+        event_id = first_event_id(get_db())
+    real = settings.load
+    state = {"thread": None}
+
+    def concurrent_edit():
+        other = other_connection(app)
+        for key, value in (("event_name", "Secret Draft LAN"), ("registration_opens", "")):
+            other.execute("UPDATE event_settings SET value = ? WHERE event_id = ? AND key = ?",
+                          (value, event_id, key))
+        other.commit()
+        other.close()
+
+    def hooked(eid):
+        if state["thread"] is None:
+            state["thread"] = threading.Thread(target=concurrent_edit)
+            state["thread"].start()
+            # SQLite: the edit waits for the snapshot; PostgreSQL: it commits, unseen
+            state["thread"].join(timeout=0.5)
+        return real(eid)
+
+    monkeypatch.setattr(settings, "load", hooked)
+    res, page = head(app)
+    state["thread"].join()
+    monkeypatch.undo()
+    assert "Secret Draft" not in res.get_data(as_text=True)
+    assert page.title == "Public LAN – Seat Registration"
+    # afterwards the draft is not named at all
+    _, page = head(app)
+    assert page.title == "LAN Party – Seat Registration"
 
 
 def test_page_never_contains_the_event_code(app):

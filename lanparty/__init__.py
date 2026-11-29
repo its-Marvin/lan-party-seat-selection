@@ -4,14 +4,14 @@ import os
 import secrets
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, g, jsonify, request, send_from_directory
 from markupsafe import escape
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .api import bp as api_bp
 from . import admin_api  # noqa: F401  (adds the admin areas' endpoints to the blueprint)
-from .db import database_target, init_db, is_postgres, is_unavailable
+from .db import database_target, init_db, is_postgres, is_unavailable, read_snapshot
 from .i18n import request_language, tr
 from . import events, themes
 
@@ -36,15 +36,20 @@ def public_page_head(page: str) -> str:
     """Fill the event into index.html: the title, the heading and the tags link
     previews read. Uses only what /api/info shows anyone anyway: the active
     event's name and description, else the next upcoming event's name."""
-    from .settings import load
+    from . import settings
 
-    event_id = events.active_id()
-    if event_id is not None:
-        current = load(event_id)
-        name, description = current["event_name"], current["description"]
-    else:
-        upcoming = events.upcoming()
-        name, description = (upcoming[0]["event_name"] if upcoming else DEFAULT_TITLE), ""
+    # which event is public and its texts must come from one state: an admin who
+    # turns the active event back into a draft and renames it in between must not
+    # get the new (not public) name onto this page
+    with read_snapshot():
+        g.pop("active_event_id", None)   # a value cached before the snapshot may be stale
+        event_id = events.active_id()
+        if event_id is not None:
+            current = settings.load(event_id)
+            name, description = current["event_name"], current["description"]
+        else:
+            upcoming = events.upcoming()
+            name, description = (upcoming[0]["event_name"] if upcoming else DEFAULT_TITLE), ""
     title = tr("{name} – Seat Registration", name=name)
     description = " ".join(description.split())
     if len(description) > MAX_SHARE_DESCRIPTION:
