@@ -158,3 +158,10 @@ def test_imprint_fields_stay_in_their_section(admin):
 def test_imprint_text_is_inserted_as_text_only():
     script = (STATIC / "pages.js").read_text()
     assert '$("imprint-text").textContent' in script and "innerHTML" not in script
+
+
+def test_long_imprint_words_wrap():
+    """A long email address or URL must not widen the page on a phone (PR #18 review)."""
+    assert '<div id="imprint-text" class="prewrap">' in (STATIC / "imprint.html").read_text()
+    rule = re.search(r"\.prewrap \{([^}]*)\}", (STATIC / "style.css").read_text()).group(1)
+    assert "white-space: pre-wrap" in rule and "overflow-wrap: anywhere" in rule

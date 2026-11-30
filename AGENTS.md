@@ -327,7 +327,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   (`opensource.REPOSITORY`, inline SVG with `currentColor`). Change it in all three.
 - A new Python dependency (also indirect) goes into `opensource.COMPONENTS`, or
   `test_every_installed_dependency_is_listed` fails.
-- Mobile: no horizontal page scroll down to 320 px. Admin tables use `table.stack` plus
+- A new page goes into `PAGE_PATHS` in `i18n.js`, so links to it keep a `?lang=` choice
+  (`test_links_between_pages_keep_the_language_choice`).
+- Mobile: no horizontal page scroll down to 320 px. Free text shown with `.prewrap` also wraps overlong words. Admin tables use `table.stack` plus
   `labelCells()`.
 
 ## How the owner likes to work

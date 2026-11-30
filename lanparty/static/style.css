@@ -136,7 +136,7 @@ h2 { margin-top: 0; font-size: 1.25rem; }
 
 .muted { color: var(--muted); }
 .small { font-size: .875rem; }
-.prewrap { white-space: pre-wrap; }
+.prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }   /* long addresses must not widen the page */
 .mono { font-family: var(--font-mono); word-break: break-all; }
 .big { font-size: 1.4rem; font-weight: 700; margin: .25rem 0 .75rem; }
 
