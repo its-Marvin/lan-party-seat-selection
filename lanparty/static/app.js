@@ -129,6 +129,7 @@ function renderInfo() {
     ? t("pub.loginLink.days", { count: hours / 24 }) : t("pub.loginLink.hours", { count: hours });
   $("login-link-intro").textContent = t("pub.loginLink.intro", { validity });
 
+  $("imprint-link").hidden = !info.imprint;
   $("about").hidden = !info.active || !info.description;
   $("event-description").textContent = info.description;
 }

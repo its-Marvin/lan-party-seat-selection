@@ -141,6 +141,13 @@ h2 { margin-top: 0; font-size: 1.25rem; }
 .big { font-size: 1.4rem; font-weight: 700; margin: .25rem 0 .75rem; }
 
 footer { padding: 1rem 16px 2rem; }
+.site-footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
+.site-footer .github-link { display: inline-flex; color: inherit; }
+.site-footer .github-link:hover, .site-footer .github-link:focus-visible { color: var(--accent); }
+.oss-list { list-style: none; padding: 0; margin: 0; }
+.oss-list li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+.oss-list li:last-child { border-bottom: none; }
+.oss-list li > :first-child { min-width: 10rem; }
 
 /* forms */
 label { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; color: var(--muted); }
@@ -211,7 +218,7 @@ a.overview-card:hover, a.overview-card:focus-visible { border-color: var(--accen
 .check.warn::before { content: "!"; color: var(--warning-text); }
 .check.info::before { content: "i"; color: var(--muted); }
 
-.actions { display: flex; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; }
+.actions { display: flex; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
 
 .message { min-height: 1.2em; margin: .75rem 0 0; }
 .message.error { color: var(--danger-text); }

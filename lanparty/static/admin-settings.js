@@ -1,6 +1,6 @@
 "use strict";
 
-/* /admin/settings: app-wide settings that apply to every event. */
+/* /admin/settings: app-wide settings that apply to every event, and the imprint. */
 
 let general = null;
 
@@ -15,5 +15,11 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!url.value && data.suggested_public_url) url.placeholder = data.suggested_public_url;
     },
   });
-  AdminShell.start({ onSession: () => general.load(), unsaved: () => general.dirty });
+  const imprint = configForm({
+    section: "imprint", form: $("imprint-form"), fieldset: $("imprint-fields"), message: $("imprint-msg"),
+  });
+  AdminShell.start({
+    onSession: () => Promise.all([general.load(), imprint.load()]),
+    unsaved: () => general.dirty || imprint.dirty,
+  });
 });

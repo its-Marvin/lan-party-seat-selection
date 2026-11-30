@@ -17,6 +17,7 @@ from . import layout as lay
 from . import layout_templates as tpl
 from . import mail
 from . import notify
+from . import opensource
 from . import security as sec
 from . import settings as cfg
 from . import themes as th
@@ -497,6 +498,7 @@ def info():
     data["seat_count"] = len(lay.seat_ids(lay.load(event_id))) if event_id is not None else 0
     data["login_link_hours"] = conf("LOGIN_CODE_HOURS")
     data["mail_enabled"] = mail.enabled()
+    data["imprint"] = bool(appsettings.imprint())   # the footer links it only when there is one
     # the theme /theme.css resolves to (falls back like it), so open pages can follow changes
     data["theme"] = (th.get(data["theme"]) or th.get(th.DEFAULT_THEME)).id
     data["upcoming"] = [
@@ -504,6 +506,20 @@ def info():
         for e in ev.upcoming()
     ]
     return jsonify(data)
+
+
+@bp.get("/imprint")
+def imprint():
+    text = appsettings.imprint()
+    if not text:
+        raise ApiError(404, tr("There is no imprint."))
+    return jsonify(text=text)
+
+
+@bp.get("/open-source")
+def open_source():
+    return jsonify(repository=opensource.REPOSITORY, license=opensource.APP_LICENSE,
+                   components=list(opensource.COMPONENTS))
 
 
 @bp.get("/seats")

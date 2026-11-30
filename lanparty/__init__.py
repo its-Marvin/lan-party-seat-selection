@@ -173,6 +173,15 @@ def create_app(config: dict | None = None) -> Flask:
             abort(404)
         return send_from_directory(app.static_folder, page)
 
+    # pages linked in the public pages' footer
+    @app.get("/open-source")
+    def open_source_page():
+        return send_from_directory(app.static_folder, "open-source.html")
+
+    @app.get("/imprint")
+    def imprint_page():
+        return send_from_directory(app.static_folder, "imprint.html")
+
     @app.get("/theme.css")
     def event_theme():
         """The active event's theme. It is imported (not inlined or redirected to),

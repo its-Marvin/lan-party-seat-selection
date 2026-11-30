@@ -210,7 +210,7 @@ def test_pages_load_the_translation_scripts_before_the_app(app):
     client = app.test_client()
     pages = (("/", "app.js"), ("/admin", "admin-overview.js"), ("/admin/events", "admin-events.js"),
              ("/admin/settings", "admin-settings.js"), ("/admin/mail", "admin-mail.js"),
-             ("/admin/security", "admin-security.js"))
+             ("/admin/security", "admin-security.js"), ("/open-source", "pages.js"), ("/imprint", "pages.js"))
     for page, script in pages:
         html = client.get(page).get_data(as_text=True)
         catalogs = [f"locales/{lang}.js" for lang in LANGUAGES]

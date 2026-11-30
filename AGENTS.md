@@ -55,7 +55,7 @@ Requirements from the owner: **no Java**, tests and README required.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest -q                                   # ~570 tests, ~18 s
+.venv/bin/pytest -q                                   # ~590 tests, ~19 s
 # the same suite on PostgreSQL (~30 s; a schema per test, sqlite_only tests skipped):
 docker run -d --rm --name lanparty-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
 LANPARTY_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres .venv/bin/pytest -q
@@ -74,7 +74,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 
 | Path | Role |
 |---|---|
-| `lanparty/__init__.py` | `create_app(config)`: reads config from env, adds security headers (strict CSP), JSON error handlers for `/api`, routes `/` (`public_page_head()`: event name in `<title>`, `og:*` tags, heading; reads the event in one `read_snapshot()`), `/admin`, `/favicon.ico` |
+| `lanparty/__init__.py` | `create_app(config)`: reads config from env, adds security headers (strict CSP), JSON error handlers for `/api`, routes `/open-source`, `/imprint`, `/` (`public_page_head()`: event name in `<title>`, `og:*` tags, heading; reads the event in one `read_snapshot()`), `/admin`, `/favicon.ico` |
 | `lanparty/api.py` | Blueprint `/api`: participant, login-link, event-code and admin endpoints; `assign_seat()`; reservation expiry in `before_request` |
 | `lanparty/db.py` | `SCHEMA` (SQLite) and `PG_SCHEMA`, `SqliteConnection` / `PgConnection` (sqlite3-style adapter over psycopg), `get_db()`, `write_transaction()`, `read_snapshot()`, `utc_now()`, `IntegrityError`, `has_unstorable_text()` (NUL / lone surrogates; used by `json_body()` and for template files), `_migrate()` |
 | `lanparty/events.py` | Events and their status from dates (`local_now()` in `TIMEZONE`), `active_id()` (cached in `g`), `default_admin_id()`, overlap check, `create()`/`delete()` (no commit) |
@@ -86,6 +86,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/mail.py` | Mail core: `enabled()`/`problems()`, `Mail` blocks → text + HTML in the event theme's light tokens (`palette()`), outbox `enqueue()` (inside the write transaction), `deliver_pending()` (claims rows; skips test mails), `send_test()`, `flush_soon()` (background thread; synchronous under TESTING), `transmit()` (SMTP, or `MAIL_BACKEND` console/memory) |
 | `lanparty/notify.py` | The wording of each mail (`tr_in(lang, …)`, participant's `users.lang`): confirmation, payment request/reminder/confirmed, new personal link, admin message, test mail |
 | `lanparty/jobs.py` | Scheduler `python -m lanparty.jobs [--once] [--check]`: expiry, reminders, mail retries, pruning, heartbeat (`_jobs_last_run`) |
+| `lanparty/opensource.py` | `COMPONENTS` for the `/open-source` page (name, PyPI `package`, SPDX license, `use`, url), `REPOSITORY`; no versions |
 | `lanparty/manage.py` | `python -m lanparty.manage reset-admin-password \| test-mail ADDRESS` |
 | `lanparty/static/common.js` | `api()`, token and event-code storage, `el()`, `showMessage`, `buildArea()` (shared seat-map renderer, optional `view` crop), `contentBounds()` |
 | `lanparty/static/app.js` | Public page: access cards, seat map (fit and crop on phones), payment dialog, login links, 15 s polling |
@@ -96,6 +97,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/i18n.py` | Server translations: `tr(template, **params)` (English template = key into `lanparty/locales/<lang>.json`), `tr_in(lang, template, …)` for mails, `N_()` marks constants; language from `X-Lang`, else `Accept-Language` |
 | `lanparty/static/i18n.js` | Browser translations: `t(key, params)`, `tNodes()` (placeholders as DOM nodes), plural via `key.one/.other`, applies `data-i18n*` attributes on DOMContentLoaded; language switch reloads the page |
 | `lanparty/static/locales/*.js` | Browser catalogs (one per language in `LANGUAGES`), plain JSON inside `I18N.add(...)`; server catalogs in `lanparty/locales/<lang>.json` |
+| `lanparty/static/pages.js` | The footer pages `/open-source` and `/imprint` (`open-source.html`, `imprint.html`) and their footer's imprint link |
 | `lanparty/static/theme.js` | Auto/Light/Dark colour mode → `data-mode` on `<html>`, `?theme=<id>` preview; loaded **without defer** in `<head>` |
 | `lanparty/themes.py` | Theme discovery (built-in `lanparty/themes/<id>/`, custom `THEMES_DIR`), validation (both `data-mode` blocks required), `get()` |
 | `lanparty/layout_templates.py` | Seat layout templates in `LAYOUT_TEMPLATES_DIR`: `ensure_examples()` (copies the examples once, marker `.examples-copied`, under the write lock: endpoints call it **before** their own `write_transaction()`), `discover()` (unusable files listed with `problem`), `get(id)`, `slug(name)`, `validate_new()`, `save(…, replace)` / `delete()` (call inside `write_transaction()`) |
@@ -103,7 +105,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/layout-templates.js` | Template panel in the layout card (`window.LayoutTemplates`: list, preview via `buildArea`, load/save/delete) |
 | `lanparty/static/favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | Icons (the PNG/ICO are rendered from the SVG; the touch icon without rounded corners, iOS rounds them) |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
-| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head) |
+| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head), `test_footer_pages` (footer, open-source list, imprint) |
 
 ## Rules that must not break
 
@@ -268,6 +270,10 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - Secrets in appsettings are write-only: `Field.public()` never returns them, the audit says
   "(changed)". Admin passwords live in `admin_users` (scrypt), never in appsettings.
 - Theme values reach mails only via `mail.palette()`, which drops anything but plain values.
+- The imprint is the `imprint` section of appsettings (`imprint_enabled`, `imprint_text` of the
+  `longtext` kind: line breaks and tabs allowed, other control characters refused; one-line
+  `text` fields refuse all of them). It can't be on without text; `appsettings.imprint()` is the
+  public text ("" while off). It is plain text, shown with `textContent`, never HTML.
 
 ### Translations
 - **No user-visible string literals** in JS or HTML. Use `t("key")` / `tNodes()` in scripts and
@@ -316,6 +322,11 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   admin data without a session. Unsaved layout or settings changes stay
   in memory across a re-login (`LayoutEditor.isDirty()`, `settingsDirty`). Lock forms or
   snapshot drafts while a save is pending.
+- The public pages (`index.html`, `open-source.html`, `imprint.html`) share one footer: Admin,
+  open-source page, imprint (hidden unless `/api/info` says `imprint`), GitHub icon
+  (`opensource.REPOSITORY`, inline SVG with `currentColor`). Change it in all three.
+- A new Python dependency (also indirect) goes into `opensource.COMPONENTS`, or
+  `test_every_installed_dependency_is_listed` fails.
 - Mobile: no horizontal page scroll down to 320 px. Admin tables use `table.stack` plus
   `labelCells()`.
 
@@ -367,8 +378,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   developer docs into `DEVELOPMENT.md` (README with a table of contents) and added es-ES, fr-FR,
   da-DK, sv-SE, it-IT, pt-PT and pl-PL. #16 added seat layout templates
   (`layout_templates.py`, three examples copied into `LAYOUT_TEMPLATES_DIR` once, Docker volume).
-  The PR after #16 added the favicon and the event name in the public page's `<title>` and
-  Open Graph tags (rendered on the server, for link previews). After the stack went wrong (see below), #3 and #4 reached `main`
+  #17 added the favicon and the event name in the public page's `<title>` and
+  Open Graph tags (rendered on the server, for link previews). The PR after that added the public
+  footer (GitHub link, `/open-source` page, optional imprint on `/admin/settings`). After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.
