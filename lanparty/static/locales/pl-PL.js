@@ -162,6 +162,7 @@ I18N.add("pl-PL", {
   "admin.mailPage.schedulerMissing": "Harmonogram nie działa (python -m lanparty.jobs; w Dockerze usługa scheduler). Przypomnienia i ponawianie nieudanych e-maili go wymagają.",
   "admin.mailPage.schedulerOk": "Harmonogram działa (ostatnie uruchomienie {date}).",
   "admin.mailPage.sending": "Wysyłanie…",
+  "admin.mailPage.serverReply": "Serwer poczty odpowiedział: {reply}",
   "admin.mailPage.state": "Stan",
   "admin.mailPage.status": "Status",
   "admin.mailPage.subject": "Temat",

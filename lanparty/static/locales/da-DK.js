@@ -158,6 +158,7 @@ I18N.add("da-DK", {
   "admin.mailPage.schedulerMissing": "Planlæggeren kører ikke (python -m lanparty.jobs; i Docker scheduler-tjenesten). Påmindelser og nye forsøg med fejlede mails kræver den.",
   "admin.mailPage.schedulerOk": "Planlæggeren kører (seneste kørsel {date}).",
   "admin.mailPage.sending": "Sender…",
+  "admin.mailPage.serverReply": "Mailserveren svarede: {reply}",
   "admin.mailPage.state": "Tilstand",
   "admin.mailPage.status": "Status",
   "admin.mailPage.subject": "Emne",

@@ -136,7 +136,7 @@ All endpoints are under `/api` and use JSON.
 | GET/PUT| `/admin/config/<section>` | admin | App-wide settings of `general`, `imprint`, `mail` or `security`: `{fields: [{key, type, value, …}]}`; secrets only report `set`. `PUT` takes `{key: value}`; an empty secret keeps it, `<key>_clear: true` removes it |
 | GET    | `/admin/mail/queue` | admin | Mail status and the mails that weren't sent yet |
 | POST   | `/admin/mail/retry` | admin | Try given-up mails again |
-| POST   | `/admin/mail/test` | admin | `{to}`: send a test mail now; 502 with the server's error if it fails |
+| POST   | `/admin/mail/test` | admin | `{to}`: send a test mail now → `{ok, server_reply}` (the mail server's answer to the message, with its queue id); 502 with the server's error if it fails. Audited after the attempt as `mail.test_sent` (with `server_reply`) or `mail.test_failed` (with `error`) |
 | GET    | `/admin/admins` | admin | Admin accounts (`id`, `name`, `created_at`, `created_by`, `last_login_at`, `current`) and `start_mode` |
 | POST   | `/admin/admins` | admin | `{name, password, current}`: add an admin (your `current` password confirms it); the first one ends start mode and every session |
 | DELETE | `/admin/admins/<id>` | admin | `{current}`: remove another admin and end their sessions |
@@ -253,6 +253,8 @@ and deleting, loading only before registration opens, occupied seats, broken fil
 must be in `lanparty/opensource.py`) and the imprint settings.
 `tests/test_page_meta.py` covers the favicon and the public page's title and link-preview tags
 (escaping, upcoming and draft events, language).
+`tests/test_mail_outcome.py` covers what a test mail reports (the server's answer, the audit of
+the outcome) and the payment mail for someone without a seat.
 `tests/test_audit_page.py` covers the audit log page: paging without gaps, search, action and
 security filters (the same on SQLite and PostgreSQL), the bounded scan, strict query parameters
 and the overview count.

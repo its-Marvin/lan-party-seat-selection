@@ -158,6 +158,7 @@ I18N.add("it-IT", {
   "admin.mailPage.schedulerMissing": "Lo scheduler non è in esecuzione (python -m lanparty.jobs; in Docker il servizio scheduler). Promemoria e nuovi tentativi delle email non riuscite ne hanno bisogno.",
   "admin.mailPage.schedulerOk": "Lo scheduler è in esecuzione (ultima esecuzione {date}).",
   "admin.mailPage.sending": "Invio…",
+  "admin.mailPage.serverReply": "Il server di posta ha risposto: {reply}",
   "admin.mailPage.state": "Stato",
   "admin.mailPage.status": "Stato",
   "admin.mailPage.subject": "Oggetto",

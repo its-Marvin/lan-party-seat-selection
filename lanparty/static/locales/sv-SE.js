@@ -158,6 +158,7 @@ I18N.add("sv-SE", {
   "admin.mailPage.schedulerMissing": "Schemaläggaren körs inte (python -m lanparty.jobs; i Docker tjänsten scheduler). Påminnelser och nya försök med misslyckade mejl behöver den.",
   "admin.mailPage.schedulerOk": "Schemaläggaren körs (senaste körning {date}).",
   "admin.mailPage.sending": "Skickar…",
+  "admin.mailPage.serverReply": "E-postservern svarade: {reply}",
   "admin.mailPage.state": "Läge",
   "admin.mailPage.status": "Status",
   "admin.mailPage.subject": "Ämne",

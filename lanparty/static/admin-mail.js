@@ -65,8 +65,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const msg = $("test-msg");
     showMessage(msg, t("admin.mailPage.sending"), "info");
     try {
-      await api("POST", "/admin/mail/test", { to: event.target.to.value });
-      showMessage(msg, t("admin.mailPage.testSent", { to: event.target.to.value }), "success");
+      const { server_reply: reply } = await api("POST", "/admin/mail/test", { to: event.target.to.value });
+      showMessage(msg, t("admin.mailPage.testSent", { to: event.target.to.value })
+        + (reply ? " " + t("admin.mailPage.serverReply", { reply }) : ""), "success");
     } catch (err) {
       await AdminShell.handle(err, msg);
     }

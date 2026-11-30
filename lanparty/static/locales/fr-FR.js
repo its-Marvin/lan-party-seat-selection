@@ -158,6 +158,7 @@ I18N.add("fr-FR", {
   "admin.mailPage.schedulerMissing": "Le planificateur ne tourne pas (python -m lanparty.jobs ; avec Docker, le service scheduler). Les rappels et les nouvelles tentatives d'e-mails en ont besoin.",
   "admin.mailPage.schedulerOk": "Le planificateur tourne (dernier passage {date}).",
   "admin.mailPage.sending": "Envoi…",
+  "admin.mailPage.serverReply": "Le serveur de messagerie a répondu : {reply}",
   "admin.mailPage.state": "État",
   "admin.mailPage.status": "Statut",
   "admin.mailPage.subject": "Objet",

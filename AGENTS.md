@@ -83,7 +83,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/security.py` | IP hashing (peppered), rate limits `consume()`/`release()`, audit log (`audit_page()` with cursor and filters, `is_security_relevant()`, `audit_summary()`), server-side admin sessions, admin accounts (`admin_users`, scrypt; `authenticate_admin()`, `check_session_password()`, `session_still_valid()`, `session_tag()`), start mode with `ADMIN_PASSWORD` while no account exists |
 | `lanparty/appsettings.py` | App-wide settings edited on `/admin/settings`, `/admin/mail`, `/admin/security`: `FIELDS` (section, type, env default), `value(key)`, `config_value(CONFIG_KEY)`, `validate_update()`, `save()` (no commit). Stored as `cfg.<key>` in `settings`; unset = `app.config` (env) default |
 | `lanparty/admin_api.py` | Endpoints of the admin areas (config sections, overview, mail queue/test/retry, admin accounts and own password, sessions, participant access, security checks); adds routes to the `/api` blueprint |
-| `lanparty/mail.py` | Mail core: `enabled()`/`problems()`, `Mail` blocks → text + HTML in the event theme's light tokens (`palette()`), outbox `enqueue()` (inside the write transaction), `deliver_pending()` (claims rows; skips test mails), `send_test()`, `flush_soon()` (background thread; synchronous under TESTING), `transmit()` (SMTP, or `MAIL_BACKEND` console/memory) |
+| `lanparty/mail.py` | Mail core: `enabled()`/`problems()`, `Mail` blocks → text + HTML in the event theme's light tokens (`palette()`), outbox `enqueue()` (inside the write transaction), `deliver_pending()` (claims rows; skips test mails), `send_test()` → `(error, reply)`, `flush_soon()` (background thread; synchronous under TESTING), `transmit()` (SMTP, or `MAIL_BACKEND` console/memory; returns the server's answer to DATA via `_send_with_reply()`) |
 | `lanparty/notify.py` | The wording of each mail (`tr_in(lang, …)`, participant's `users.lang`): confirmation, payment request/reminder/confirmed, new personal link, admin message, test mail |
 | `lanparty/jobs.py` | Scheduler `python -m lanparty.jobs [--once] [--check]`: expiry, reminders, mail retries, pruning, heartbeat (`_jobs_last_run`) |
 | `lanparty/opensource.py` | `COMPONENTS` for the `/open-source` page (name, PyPI `package`, SPDX license, `use`, url), `REPOSITORY`; no versions |
@@ -105,7 +105,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/layout-templates.js` | Template panel in the layout card (`window.LayoutTemplates`: list, preview via `buildArea`, load/save/delete) |
 | `lanparty/static/favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | Icons (the PNG/ICO are rendered from the SVG; the touch icon without rounded corners, iOS rounds them) |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
-| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head), `test_footer_pages` (footer, open-source list, imprint), `test_audit_page` (audit log paging, filters, parameters) |
+| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head), `test_footer_pages` (footer, open-source list, imprint), `test_audit_page` (audit log paging, filters, parameters), `test_mail_outcome` (test mail answer and audit, paid without seat) |
 
 ## Rules that must not break
 
@@ -260,7 +260,13 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   report, then call `mail.flush_soon()` after it. Never talk to the mail server while holding the
   write lock (`deliver_pending()` commits its claim before sending).
 - Test mails (`kind = 'test'`) are never sent by the queue: `notify.test_mail()` returns the outbox
-  id, `mail.send_test(id)` sends exactly that mail, reports its own error and deletes it.
+  id, `mail.send_test(id)` sends exactly that mail, reports its own error and the server's answer
+  (queue id, for the provider's log) and deletes it. The audit entry is written **after** the
+  attempt: `mail.test_sent` with `server_reply`, or `mail.test_failed` with `error` (an entry
+  written before used to claim success for a failed mail). "Accepted" only means the SMTP server
+  took it; what happens later (receiver's filters, quarantine, bounces) the app can't see.
+- The payment-confirmed mail has its own subject and text for someone without a seat (an admin
+  can confirm a payment before a seat is picked).
 - Registrations with mail need confirmation: `confirm_until` set, `email_confirmed_at` NULL
   (`pending_confirmation()`). Their seat is held, but `reserved_at` stays NULL until confirmation,
   which starts the payment window. Expired ones are deleted in **every** event, also one that has
@@ -398,7 +404,8 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   Open Graph tags (rendered on the server, for link previews). The PR after that added the public
   footer (GitHub link, `/open-source` page, optional imprint on `/admin/settings`). The audit
   log then moved from `/admin/security` to its own page `/admin/audit` (paging, search, action
-  and security filters, an overview card with the last 24 hours). After the stack went wrong (see below), #3 and #4 reached `main`
+  and security filters, an overview card with the last 24 hours). After that, test mails show and
+  audit the mail server's answer, and the payment mail for someone without a seat got its own subject. After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.
