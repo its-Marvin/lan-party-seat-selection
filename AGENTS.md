@@ -364,7 +364,10 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - README screenshots live in `docs/screenshots/` and show a **fictional** demo event ("Winter LAN
   2027", made-up names, `@example.com`), built in a temp DB via the API and captured with
   Playwright at 1280 px (phone: 375 px, scale 2). Never take them from `instance/dev.sqlite3`.
-  Retake them when the UI they show changes visibly.
+  Retake them when the UI they show changes visibly. The demo server needs its own temp
+  `DATABASE` **and** `LAYOUT_TEMPLATES_DIR`, plus higher registration limits on
+  `/api/admin/config/security` (the demo registers about 20 people from one address).
+  `layout-templates.png` shows the Templates panel in an upcoming second event.
 
 ## Current state (2026-11-29)
 

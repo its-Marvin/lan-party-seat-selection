@@ -310,6 +310,8 @@ Limits: at most 60 groups, 60 tables per group, 1000 seats in total and 100 area
 Templates let you reuse a seat layout in other events. The **Templates** panel at the top of the
 layout editor shows them with a small preview.
 
+![The Templates panel with a preview of the "Large hall" example](docs/screenshots/layout-templates.png)
+
 - **Load template** replaces the event's seat layout with the template. This only works **before
   registration opens**: in a draft event, or an upcoming one whose registration date is still
   in the future. Once people can reserve seats, change the layout in the editor instead. As with
