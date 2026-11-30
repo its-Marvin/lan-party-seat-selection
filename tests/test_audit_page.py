@@ -228,3 +228,27 @@ def test_the_overview_counts_the_last_day(app, admin):
     assert admin.get("/api/admin/overview").get_json()["audit"] == {"count": 2, "security": 1}
     js = (STATIC / "admin-overview.js").read_text()
     assert re.search(r'\$\("ov-audit"\)\.textContent = t\("admin\.overview\.audit"', js)
+
+
+# --- review of PR #20 ---------------------------------------------------------------
+
+@pytest.mark.parametrize("params", [{"action": "user.moved\x00"}, {"q": "a\x00b"}])
+def test_filters_with_nul_are_refused(admin, params):
+    """PostgreSQL refuses NUL in a parameter: a 400, not a database error."""
+    res = admin.get("/api/admin/audit", query_string=params)
+    assert res.status_code == 400 and "NUL" in res.get_json()["error"]
+
+
+def test_older_pages_keep_the_filters_of_their_list():
+    """A pending reload must not let "Load older entries" mix an old cursor with new filters,
+    or append its answer to the new list (checked in a browser too; this pins the parts)."""
+    js = (STATIC / "admin-audit.js").read_text()
+    older = js[js.index("async function loadOlder"):js.index("function reload")]
+    assert "filterParams()" not in older and "const { before, params } = cursor;" in older
+    assert older.index("if (mine !== generation) return;") < older.index("cursor = data.next_before")
+    load = js[js.index("async function loadAudit"):js.index("async function loadOlder")]
+    assert load.index("invalidate();") < load.index("await api(")
+    invalidate = js[js.index("function invalidate"):js.index("function filterParams")]
+    assert "generation += 1" in invalidate and "cursor = null" in invalidate and '"audit-more").hidden = true' in invalidate
+    typing = re.search(r'form\.q\.addEventListener\("input", \(\) => \{ (.*?) \}\);', js).group(1)
+    assert typing.startswith("invalidate();")

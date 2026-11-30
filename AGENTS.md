@@ -246,7 +246,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   count use that flag. A new sensitive action goes into `SECURITY_ACTIONS`. Audit search runs in
   Python (`casefold()`), not in SQL, so it behaves the same on SQLite and PostgreSQL and the text
   is never part of a query; a filtered request reads at most `AUDIT_SCAN_MAX` rows and hands back
-  a `next_before` cursor.
+  a `next_before` cursor. Query-string text that reaches SQL gets `has_unstorable_text()` like
+  JSON bodies (PostgreSQL refuses NUL). In `admin-audit.js` a cursor carries the filters that
+  produced it, and any filter edit or reload drops it at once (`invalidate()`).
 - Numbers from query strings or JSON text: check `isascii()` as well as `isdigit()` and bound
   the length (`"²".isdigit()` is true, but `int("²")` raises).
 

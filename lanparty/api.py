@@ -1006,6 +1006,8 @@ def admin_audit():
     query, action = args.get("q", "").strip(), args.get("action", "").strip()
     if len(query) > 100 or len(action) > 100:
         raise ApiError(400, tr("The filter is too long (100 characters at most)."))
+    if has_unstorable_text([query, action]):     # PostgreSQL refuses NUL in a parameter
+        raise ApiError(400, tr("Text must not contain NUL characters or invalid Unicode."))
     sec.prune_audit_log()
     entries, next_before = sec.audit_page(limit=int(limit), before=int(before) if before is not None else None,
                                           action=action or None, query=query,
