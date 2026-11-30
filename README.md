@@ -55,6 +55,9 @@ in one place, instead of in a group chat, a spreadsheet and a PayPal inbox.
   (16, 48 and 120 seats) are included to start from, change or delete.
 - **Several events:** prepare the next LAN in advance. Each event opens on its registration date
   and is archived when it ends.
+- **Link previews:** the page title carries the event's name, so a link shared in a chat or
+  on social media shows "Winter LAN 2027 – Seat Registration" and the event description
+  (before registration opens: the next event's name only).
 - **Themes:** give each event its own look; a retro terminal theme is included, and you can add
   your own (see [THEMES.md](THEMES.md)).
 - **Security area:** an account for each admin (own name and password), see and end admin

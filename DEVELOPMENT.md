@@ -82,6 +82,14 @@ Other variables from [Configuration](README.md#configuration) can be added to th
 
 ## API
 
+The public page `/` is `static/index.html` with its head filled in on the server
+(`public_page_head()` in `lanparty/__init__.py`): `<title>`, `og:title`, `og:site_name`,
+`og:type` and, when there is one, `description` / `og:description`. They name the active event,
+else the next upcoming one (name only, no description: `/api/info` doesn't show that either);
+a draft is never named. The texts are HTML-escaped; the page is sent with `Cache-Control: no-cache`.
+The icons are `static/favicon.svg`, `/favicon.ico` (16, 32 and 48 px PNGs in an ICO) and
+`static/apple-touch-icon.png` (180 px); every HTML page links all three.
+
 All endpoints are under `/api` and use JSON.
 
 | Method | Path | Auth | Description |
@@ -181,7 +189,7 @@ What the app protects against, and how:
 | Strangers seeing who attends | The seat plan shows names only to code holders, participants and admins. Guessing the code is rate-limited. Without a code (the default), nobody but participants and admins sees names. |
 | Login tokens leaking via URLs or logs | Login, confirmation and personal links carry their code in the URL fragment (`#login=…`, `#confirm=…`, `#access=…`), which browsers never send to the server. Tokens and codes are stored only as SHA-256 hashes. Personal links end with the event, and participants or admins can replace them. |
 | Being tricked into using someone else's account | A login link asks before replacing an existing login. |
-| XSS / clickjacking | All user text is inserted with `textContent`. Strict CSP (`default-src 'self'`, no inline scripts, `object-src`/`base-uri 'none'`), `X-Frame-Options: DENY`. |
+| XSS / clickjacking | All user text is inserted with `textContent`; the event name and description in the public page's head are HTML-escaped on the server. Strict CSP (`default-src 'self'`, no inline scripts, `object-src`/`base-uri 'none'`), `X-Frame-Options: DENY`. |
 | CSRF | The admin cookie is `SameSite=Strict`, and the API only accepts `application/json` bodies. Participant requests use a custom header. |
 | Oversized or malicious requests | 256 KB size limit. `NaN`/`Infinity`, deeply nested JSON, NUL characters and lone UTF-16 surrogates are rejected with a 400 error. |
 | Email addresses that rewrite a mail link (`a@b.de?cc=…`) | Addresses with `?`, `#`, `%`, `<`, `>` or quotes are refused at registration, and the admin page escapes mail links. |
@@ -236,6 +244,8 @@ one-time login links, input hardening, the audit log, and migration of databases
 `tests/test_event_code.py` covers hiding names, the registration check and the limits on code guessing.
 `tests/test_layout_templates.py` covers templates: copying the examples once, saving, replacing
 and deleting, loading only before registration opens, occupied seats, broken files and odd ids.
+`tests/test_page_meta.py` covers the favicon and the public page's title and link-preview tags
+(escaping, upcoming and draft events, language).
 `tests/test_owasp.py` covers the fixes from the OWASP Top 10 review: limits per IPv6 network, the
 audit log's privacy and retention, participant logout, input checks, 503 responses, and the
 supply-chain and container settings.

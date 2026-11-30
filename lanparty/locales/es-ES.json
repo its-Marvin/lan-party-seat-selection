@@ -232,6 +232,7 @@
   "{name} must be a whole number.": "{name} debe ser un número entero.",
   "{name} must be an ISO date/time, e.g. 2026-12-12T14:00.": "{name} debe ser una fecha/hora ISO, p. ej. 2026-12-12T14:00.",
   "{name} must be between {lo} and {hi}.": "{name} debe estar entre {lo} y {hi}.",
+  "{name} – Seat Registration": "{name} – Reserva de asientos",
   "{n} minutes": "{n} minutos",
   "{n} seconds": "{n} segundos"
 }

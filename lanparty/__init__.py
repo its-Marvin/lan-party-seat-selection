@@ -4,14 +4,15 @@ import os
 import secrets
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, g, jsonify, request, send_from_directory
+from markupsafe import escape
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .api import bp as api_bp
 from . import admin_api  # noqa: F401  (adds the admin areas' endpoints to the blueprint)
-from .db import database_target, init_db, is_postgres, is_unavailable
-from .i18n import tr
+from .db import database_target, init_db, is_postgres, is_unavailable, read_snapshot
+from .i18n import request_language, tr
 from . import events, themes
 
 MIN_ADMIN_PASSWORD_LENGTH = 12
@@ -25,6 +26,46 @@ CSP = (
 def _env_int(name: str, default: int) -> int:
     value = os.environ.get(name, "").strip()
     return int(value) if value else default
+
+
+DEFAULT_TITLE = "LAN Party"
+MAX_SHARE_DESCRIPTION = 200
+
+
+def public_page_head(page: str) -> str:
+    """Fill the event into index.html: the title, the heading and the tags link
+    previews read. Uses only what /api/info shows anyone anyway: the active
+    event's name and description, else the next upcoming event's name."""
+    from . import settings
+
+    # which event is public and its texts must come from one state: an admin who
+    # turns the active event back into a draft and renames it in between must not
+    # get the new (not public) name onto this page
+    with read_snapshot():
+        g.pop("active_event_id", None)   # a value cached before the snapshot may be stale
+        event_id = events.active_id()
+        if event_id is not None:
+            current = settings.load(event_id)
+            name, description = current["event_name"], current["description"]
+        else:
+            upcoming = events.upcoming()
+            name, description = (upcoming[0]["event_name"] if upcoming else DEFAULT_TITLE), ""
+    title = tr("{name} – Seat Registration", name=name)
+    description = " ".join(description.split())
+    if len(description) > MAX_SHARE_DESCRIPTION:
+        description = description[:MAX_SHARE_DESCRIPTION - 1].rstrip() + "…"
+    meta = [f'<meta property="og:title" content="{escape(title)}">',
+            '<meta property="og:type" content="website">',
+            f'<meta property="og:site_name" content="{escape(name)}">']
+    if description:
+        meta += [f'<meta name="description" content="{escape(description)}">',
+                 f'<meta property="og:description" content="{escape(description)}">']
+    head = f"<title>{escape(title)}</title>\n  " + "\n  ".join(meta)
+    page = page.replace("<title>LAN Party – Seat Registration</title>", head, 1)
+    page = page.replace('<html lang="en">', f'<html lang="{escape(request_language())}">', 1)
+    # the heading shows the active event only, like app.js
+    heading = escape(name) if event_id is not None else DEFAULT_TITLE
+    return page.replace('<h1 id="event-name">LAN Party</h1>', f'<h1 id="event-name">{heading}</h1>', 1)
 
 
 def create_app(config: dict | None = None) -> Flask:
@@ -113,7 +154,12 @@ def create_app(config: dict | None = None) -> Flask:
 
     @app.get("/")
     def index():
-        return send_from_directory(app.static_folder, "index.html")
+        """The public page, with the event's name in <title> and Open Graph tags,
+        so a shared link shows it (link previews don't run scripts)."""
+        page = (Path(app.static_folder) / "index.html").read_text(encoding="utf-8")
+        resp = app.response_class(public_page_head(page), mimetype="text/html")
+        resp.headers["Cache-Control"] = "no-cache"   # the event (and its name) can change any time
+        return resp
 
     # /admin: login and overview; each area has its own page
     admin_pages = {"": "admin.html", "events": "admin-events.html", "settings": "admin-settings.html",
@@ -156,7 +202,7 @@ def create_app(config: dict | None = None) -> Flask:
 
     @app.get("/favicon.ico")
     def favicon():
-        return "", 204
+        return send_from_directory(app.static_folder, "favicon.ico", mimetype="image/x-icon", max_age=86400)
 
     @app.errorhandler(HTTPException)
     def http_error(err: HTTPException):
