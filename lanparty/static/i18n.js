@@ -116,10 +116,15 @@ window.I18N = (() => {
     return url.pathname + url.search + url.hash;
   }
 
-  /** Keep a ?lang= choice when following links between the public and the admin page. */
+  // every page of the app: links between them keep a ?lang= choice (tests/test_i18n.py
+  // checks that each page link in the HTML is listed here)
+  const PAGE_PATHS = ["/", "/open-source", "/imprint", "/admin", "/admin/events", "/admin/settings",
+    "/admin/mail", "/admin/security"];
+
+  /** Keep a ?lang= choice when following links between the app's pages. */
   function keepLangInLinks() {
-    document.querySelectorAll('a[href="/"], a[href="/admin"]').forEach((a) => {
-      a.setAttribute("href", withLang(a.getAttribute("href")));
+    document.querySelectorAll("a[href]").forEach((a) => {
+      if (PAGE_PATHS.includes(a.getAttribute("href"))) a.setAttribute("href", withLang(a.getAttribute("href")));
     });
   }
 

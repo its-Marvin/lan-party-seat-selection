@@ -10,6 +10,7 @@ environment). Mail is configured only here.
 from dataclasses import dataclass
 import ipaddress
 import re
+import unicodedata
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app, g, has_app_context
@@ -27,8 +28,8 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class Field:
     key: str
-    section: str                 # general | mail | security
-    kind: str                    # int | bool | text | choice | secret
+    section: str                 # general | imprint | mail | security
+    kind: str                    # int | bool | text | longtext | choice | secret
     config: str | None = None    # app.config key that provides the default
     default: object = None
     minimum: int = 0
@@ -47,7 +48,7 @@ class Field:
             data.update(min=self.minimum, max=self.maximum)
         if self.kind == "choice":
             data["choices"] = list(self.choices)
-        if self.kind in ("text", "secret"):
+        if self.kind in ("text", "longtext", "secret"):
             data["max_length"] = self.max_length
         return data
 
@@ -59,6 +60,9 @@ FIELDS = {f.key: f for f in (
     Field("timezone", "general", "text", config="TIMEZONE", default="", max_length=64, label=N_("Time zone")),
     Field("login_code_hours", "general", "int", config="LOGIN_CODE_HOURS", default=168, minimum=1,
           maximum=24 * 60, label=N_("Login link validity")),
+    # imprint (legal notice), linked in the public pages' footer when switched on
+    Field("imprint_enabled", "imprint", "bool", default=False, label=N_("Show the imprint")),
+    Field("imprint_text", "imprint", "longtext", default="", max_length=5000, label=N_("Imprint")),
     # mail
     Field("mail_enabled", "mail", "bool", default=False, label=N_("Send mails")),
     Field("smtp_host", "mail", "text", default="", max_length=200, label=N_("SMTP server")),
@@ -94,7 +98,7 @@ FIELDS = {f.key: f for f in (
     Field("audit_log_retention_days", "security", "int", config="AUDIT_LOG_RETENTION_DAYS", default=365,
           minimum=0, maximum=3650, label=N_("Keep audit log entries")),
 )}
-SECTIONS = ("general", "mail", "security")
+SECTIONS = ("general", "imprint", "mail", "security")
 BY_CONFIG = {f.config: f.key for f in FIELDS.values() if f.config}
 
 
@@ -139,6 +143,11 @@ def section(name: str) -> list[dict]:
     return [f.public(value(f.key)) for f in FIELDS.values() if f.section == name]
 
 
+def imprint() -> str:
+    """The imprint text, or "" while it is switched off."""
+    return value("imprint_text") if value("imprint_enabled") else ""
+
+
 def clear_cache() -> None:
     if has_app_context():
         g.pop("app_settings", None)
@@ -178,7 +187,15 @@ def _validate_field(field: Field, raw) -> str:
             raise ConfigError(tr("{field} must be a whole number between {min} and {max}.", field=name,
                                  min=field.minimum, max=field.maximum))
         return str(raw)
-    text = str(raw if raw is not None else "")
+    if not isinstance(raw, str | None):
+        raise ConfigError(tr("{field} must be text.", field=name))
+    text = raw or ""
+    if field.kind == "longtext":
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        if any(unicodedata.category(c) == "Cc" for c in text.replace("\n", "").replace("\t", "")):
+            raise ConfigError(tr("{field} must not contain control characters.", field=name))
+    elif field.kind == "text" and any(unicodedata.category(c) == "Cc" for c in text):
+        raise ConfigError(tr("{field} must not contain control characters.", field=name))
     if field.kind != "secret":         # a password may begin or end with spaces: keep it verbatim
         text = text.strip()
     if len(text) > field.max_length:
@@ -221,6 +238,11 @@ def validate_update(name: str, data: dict) -> dict:
         if field.kind == "secret" and data.get(f"{key}_clear") is True:
             continue
         out[key] = _validate_field(field, raw)
+    if name == "imprint":
+        enabled = out["imprint_enabled"] == "1" if "imprint_enabled" in out else value("imprint_enabled")
+        text = out["imprint_text"] if "imprint_text" in out else value("imprint_text")
+        if enabled and not text:
+            raise ConfigError(tr("To show the imprint, enter its text."))
     if name == "mail":
         merged = {k: (out[k] if k in out else _stored().get(k)) for k in FIELDS if FIELDS[k].section == "mail"}
         enabled = (merged.get("mail_enabled") or ("1" if value("mail_enabled") else "0")) == "1"

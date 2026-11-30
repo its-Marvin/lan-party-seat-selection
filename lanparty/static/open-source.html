@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open-source software</title>
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- the active event's theme (see THEMES.md); theme.js swaps it for /?theme=<id> previews -->
+  <link rel="stylesheet" href="/theme.css" id="event-theme">
+  <script src="/static/theme.js"></script>
+  <script src="/static/i18n.js"></script>
+  <script src="/static/locales/en-US.js"></script>
+  <script src="/static/locales/de-DE.js"></script>
+  <script src="/static/locales/es-ES.js"></script>
+  <script src="/static/locales/fr-FR.js"></script>
+  <script src="/static/locales/da-DK.js"></script>
+  <script src="/static/locales/sv-SE.js"></script>
+  <script src="/static/locales/it-IT.js"></script>
+  <script src="/static/locales/pt-PT.js"></script>
+  <script src="/static/locales/pl-PL.js"></script>
+  <script src="/static/common.js" defer></script>
+  <script src="/static/pages.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap header-row">
+      <h1 data-i18n="pub.oss.heading">Open-source software</h1>
+      <div class="header-actions">
+        <a href="/" data-i18n="pub.back">← Seat registration</a>
+        <div class="header-switches">
+          <select id="lang-select" aria-label="Language" data-i18n-attr="aria-label:common.language">
+            <option value="da-DK" lang="da-DK">Dansk</option>
+            <option value="de-DE" lang="de-DE">Deutsch</option>
+            <option value="en-US" lang="en-US">English</option>
+            <option value="es-ES" lang="es-ES">Español</option>
+            <option value="fr-FR" lang="fr-FR">Français</option>
+            <option value="it-IT" lang="it-IT">Italiano</option>
+            <option value="pl-PL" lang="pl-PL">Polski</option>
+            <option value="pt-PT" lang="pt-PT">Português</option>
+            <option value="sv-SE" lang="sv-SE">Svenska</option>
+          </select>
+          <select id="mode-select" aria-label="Colour mode" data-i18n-attr="aria-label:common.mode">
+            <option value="auto" data-i18n="common.mode.auto">◐ Auto</option>
+            <option value="light" data-i18n="common.mode.light">☀ Light</option>
+            <option value="dark" data-i18n="common.mode.dark">☾ Dark</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <h2 data-i18n="pub.oss.appTitle">This app</h2>
+      <p id="oss-app"></p>
+    </section>
+    <section class="card">
+      <h2 data-i18n="pub.oss.listTitle">Built with</h2>
+      <p class="muted small" data-i18n="pub.oss.listHelp">The app is built on these projects. Each is used under its own license.</p>
+      <ul class="oss-list" id="oss-list"></ul>
+      <p id="oss-msg" class="message"></p>
+    </section>
+  </main>
+
+  <footer class="wrap muted small site-footer">
+    <a href="/admin" data-i18n="pub.footer.admin">Admin</a>
+    <a href="/open-source" data-i18n="pub.footer.openSource">Open-source software</a>
+    <a href="/imprint" id="imprint-link" hidden data-i18n="pub.footer.imprint">Imprint</a>
+    <a href="https://github.com/its-Marvin/lan-party-seat-selection" class="github-link" title="Source code on GitHub" aria-label="Source code on GitHub"
+       data-i18n-attr="title:pub.footer.github;aria-label:pub.footer.github">
+      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+  </footer>
+</body>
+</html>

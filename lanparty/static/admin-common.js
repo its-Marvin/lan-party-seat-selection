@@ -93,6 +93,8 @@ const CONFIG_TEXT = {
   public_url: ["admin.cfg.publicUrl", "admin.cfg.publicUrlHelp"],
   timezone: ["admin.cfg.timezone", "admin.cfg.timezoneHelp"],
   login_code_hours: ["admin.cfg.loginCodeHours", "admin.cfg.loginCodeHoursHelp"],
+  imprint_enabled: ["admin.cfg.imprintEnabled", "admin.cfg.imprintEnabledHelp"],
+  imprint_text: ["admin.cfg.imprintText", "admin.cfg.imprintTextHelp"],
   mail_enabled: ["admin.cfg.mailEnabled", "admin.cfg.mailEnabledHelp"],
   smtp_host: ["admin.cfg.smtpHost", null],
   smtp_port: ["admin.cfg.smtpPort", "admin.cfg.smtpPortHelp"],
@@ -134,6 +136,9 @@ function renderConfigFields(container, fields) {
     } else if (f.type === "int") {
       input = el("input", { type: "number", name: f.key, min: f.min, max: f.max, required: true });
       input.value = f.value;
+    } else if (f.type === "longtext") {
+      input = el("textarea", { name: f.key, maxlength: f.max_length, rows: 10 });
+      input.value = f.value;
     } else if (f.type === "secret") {
       input = el("input", {
         type: "password", name: f.key, maxlength: f.max_length, autocomplete: "new-password",
@@ -146,7 +151,7 @@ function renderConfigFields(container, fields) {
     const help = helpKey ? el("small", { class: "muted" }, t(helpKey)) : null;
     container.append(f.type === "bool"
       ? el("label", { class: "checkbox full" }, input, el("span", {}, t(labelKey)), help)
-      : el("label", {}, el("span", {}, t(labelKey)), input, help));
+      : el("label", { class: f.type === "longtext" ? "full" : undefined }, el("span", {}, t(labelKey)), input, help));
     if (f.type === "secret" && f.set) {
       container.append(el("label", { class: "checkbox" },
         el("input", { type: "checkbox", name: `${f.key}_clear` }), el("span", {}, t("admin.cfg.secretClear"))));

@@ -87,6 +87,9 @@ The public page `/` is `static/index.html` with its head filled in on the server
 `og:type` and, when there is one, `description` / `og:description`. They name the active event,
 else the next upcoming one (name only, no description: `/api/info` doesn't show that either);
 a draft is never named. The texts are HTML-escaped; the page is sent with `Cache-Control: no-cache`.
+The footer pages `/open-source` and `/imprint` are static (`open-source.html`, `imprint.html`,
+both run `static/pages.js`) and load their content from `/api/open-source` and `/api/imprint`.
+
 The icons are `static/favicon.svg`, `/favicon.ico` (16, 32 and 48 px PNGs in an ICO) and
 `static/apple-touch-icon.png` (180 px); every HTML page links all three.
 
@@ -94,7 +97,9 @@ All endpoints are under `/api` and use JSON.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET    | `/info` | – | The active event's settings, plus `active`, `seat_count`, `registration_open` (never the code itself) and `upcoming` (name, dates, location and opening date of each upcoming event) |
+| GET    | `/info` | – | The active event's settings, plus `active`, `seat_count`, `registration_open` (never the code itself), `upcoming` (name, dates, location and opening date of each upcoming event) and `imprint` (whether the footer links the imprint) |
+| GET    | `/imprint` | – | `{text}` of the imprint; 404 while it is switched off |
+| GET    | `/open-source` | – | `{repository, license, components: [{name, package, license, use, url}]}` for the `/open-source` page (no version numbers) |
 | GET    | `/seats` | – (token optional, marks `mine`) | `{layout, seats, names_visible}` of the active event (`layout` is `null` while none is active). Occupant names are only included for code holders (`X-Event-Code` header), participants and admins. |
 | POST   | `/event-code` | – | `{code}` → checks the event code (rate-limited; 403 while no code is set) |
 | POST   | `/register` | – | `{name, email, event_code}` → `{token, user, confirmation_required}` (rate-limited; with mail, `user.confirm_until` is the confirmation deadline) |
@@ -128,7 +133,7 @@ All endpoints are under `/api` and use JSON.
 | GET/PUT| `/admin/settings` | admin | Read or update the event's settings (partial updates allowed; `amount` in €, `payment_reminders` true/false); also returns `mail_enabled` and `scheduler_last_run` |
 | POST   | `/admin/messages` | admin | `{audience: all \| open \| paid, subject, body}` → `{recipients}`; with `dry_run: true` only counts (mail on) |
 | GET    | `/admin/overview` | admin | Summary for `/admin`: current event, mail status, number of security warnings |
-| GET/PUT| `/admin/config/<section>` | admin | App-wide settings of `general`, `mail` or `security`: `{fields: [{key, type, value, …}]}`; secrets only report `set`. `PUT` takes `{key: value}`; an empty secret keeps it, `<key>_clear: true` removes it |
+| GET/PUT| `/admin/config/<section>` | admin | App-wide settings of `general`, `imprint`, `mail` or `security`: `{fields: [{key, type, value, …}]}`; secrets only report `set`. `PUT` takes `{key: value}`; an empty secret keeps it, `<key>_clear: true` removes it |
 | GET    | `/admin/mail/queue` | admin | Mail status and the mails that weren't sent yet |
 | POST   | `/admin/mail/retry` | admin | Try given-up mails again |
 | POST   | `/admin/mail/test` | admin | `{to}`: send a test mail now; 502 with the server's error if it fails |
@@ -189,7 +194,7 @@ What the app protects against, and how:
 | Strangers seeing who attends | The seat plan shows names only to code holders, participants and admins. Guessing the code is rate-limited. Without a code (the default), nobody but participants and admins sees names. |
 | Login tokens leaking via URLs or logs | Login, confirmation and personal links carry their code in the URL fragment (`#login=…`, `#confirm=…`, `#access=…`), which browsers never send to the server. Tokens and codes are stored only as SHA-256 hashes. Personal links end with the event, and participants or admins can replace them. |
 | Being tricked into using someone else's account | A login link asks before replacing an existing login. |
-| XSS / clickjacking | All user text is inserted with `textContent`; the event name and description in the public page's head are HTML-escaped on the server. Strict CSP (`default-src 'self'`, no inline scripts, `object-src`/`base-uri 'none'`), `X-Frame-Options: DENY`. |
+| XSS / clickjacking | All user text, including the imprint (plain text, never HTML), is inserted with `textContent`; the event name and description in the public page's head are HTML-escaped on the server. Strict CSP (`default-src 'self'`, no inline scripts, `object-src`/`base-uri 'none'`), `X-Frame-Options: DENY`. |
 | CSRF | The admin cookie is `SameSite=Strict`, and the API only accepts `application/json` bodies. Participant requests use a custom header. |
 | Oversized or malicious requests | 256 KB size limit. `NaN`/`Infinity`, deeply nested JSON, NUL characters and lone UTF-16 surrogates are rejected with a 400 error. |
 | Email addresses that rewrite a mail link (`a@b.de?cc=…`) | Addresses with `?`, `#`, `%`, `<`, `>` or quotes are refused at registration, and the admin page escapes mail links. |
@@ -244,6 +249,8 @@ one-time login links, input hardening, the audit log, and migration of databases
 `tests/test_event_code.py` covers hiding names, the registration check and the limits on code guessing.
 `tests/test_layout_templates.py` covers templates: copying the examples once, saving, replacing
 and deleting, loading only before registration opens, occupied seats, broken files and odd ids.
+`tests/test_footer_pages.py` covers the footer, the open-source list (every installed dependency
+must be in `lanparty/opensource.py`) and the imprint settings.
 `tests/test_page_meta.py` covers the favicon and the public page's title and link-preview tags
 (escaping, upcoming and draft events, language).
 `tests/test_owasp.py` covers the fixes from the OWASP Top 10 review: limits per IPv6 network, the

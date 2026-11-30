@@ -210,7 +210,7 @@ def test_pages_load_the_translation_scripts_before_the_app(app):
     client = app.test_client()
     pages = (("/", "app.js"), ("/admin", "admin-overview.js"), ("/admin/events", "admin-events.js"),
              ("/admin/settings", "admin-settings.js"), ("/admin/mail", "admin-mail.js"),
-             ("/admin/security", "admin-security.js"))
+             ("/admin/security", "admin-security.js"), ("/open-source", "pages.js"), ("/imprint", "pages.js"))
     for page, script in pages:
         html = client.get(page).get_data(as_text=True)
         catalogs = [f"locales/{lang}.js" for lang in LANGUAGES]
@@ -234,3 +234,16 @@ def test_texts_with_a_count_need_no_plural_forms():
     plain = sorted(k for k in calls if f"{k}.other" not in english)
     assert "admin.mailPage.retrying" in plain and "admin.overview.noEvent" in plain
     assert all(k in english for k in plain)
+
+
+def test_links_between_pages_keep_the_language_choice():
+    """keepLangInLinks() only rewrites the paths in PAGE_PATHS: a page link missing there
+    drops a ?lang= choice (PR #18 review: the footer's /open-source and /imprint links)."""
+    script = (STATIC / "i18n.js").read_text()
+    pages = set(json.loads(re.search(r"const PAGE_PATHS = (\[[^\]]*\]);", script).group(1).replace("\n", " ")))
+    linked = set()
+    for path in STATIC.glob("*.html"):
+        linked.update(href for href in re.findall(r'<a href="(/[^"]*)"', path.read_text())
+                      if not href.startswith(("//", "/static/", "/api/")))
+    assert linked >= {"/", "/admin", "/open-source", "/imprint"}
+    assert sorted(linked - pages) == []

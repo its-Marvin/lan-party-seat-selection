@@ -58,6 +58,8 @@ in one place, instead of in a group chat, a spreadsheet and a PayPal inbox.
 - **Link previews:** the page title carries the event's name, so a link shared in a chat or
   on social media shows "Winter LAN 2027 – Seat Registration" and the event description
   (before registration opens: the next event's name only).
+- **Footer:** links to the admin area, a page listing the open-source software the app is
+  built on, the source code on GitHub and, when you switch it on, your imprint.
 - **Themes:** give each event its own look; a retro terminal theme is included, and you can add
   your own (see [THEMES.md](THEMES.md)).
 - **Security area:** an account for each admin (own name and password), see and end admin
@@ -405,7 +407,10 @@ session, and `ADMIN_PASSWORD` works again.
     participants, after showing how many people get it.
   - **Seat layout editor** (see [Seat layout](#seat-layout)) and the event's **settings**.
 - **`/admin/settings`**: settings for all events: the site address (for links in mails), the time
-  zone of the event dates and how long login links stay valid.
+  zone of the event dates and how long login links stay valid. Below them, the **imprint**: write
+  who runs the site (plain text, line breaks are kept) and switch it on. The public pages then
+  link it as *Imprint* in their footer (`/imprint`). Many countries require one, for example
+  Germany (§ 5 DDG). It is off by default and can't be switched on without text.
 - **`/admin/mail`**: switch mail on and set the SMTP server, port, encryption, login and sender;
   how long new registrations have to confirm their address (default 120 minutes) and how long
   before the deadline reminders go out (default 48 hours). Shows the mail status, sends a test
@@ -504,4 +509,5 @@ session, so `ADMIN_PASSWORD` works again (start mode).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The open-source software the app uses is listed on the
+`/open-source` page of every installation (linked in the footer).
