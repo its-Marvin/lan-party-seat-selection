@@ -119,7 +119,7 @@ All endpoints are under `/api` and use JSON.
 | POST   | `/admin/logout` | – | |
 | POST   | `/admin/logout-all` | admin | End every admin session |
 | GET    | `/admin/session` | – | `{admin: bool, actor}` |
-| GET    | `/admin/audit` | admin | Latest 200 audit log entries |
+| GET    | `/admin/audit` | admin | → `{entries, next_before, actions}`, newest first. `?limit=` 1–500 (default 200), `?before=<id>` continues with older entries (pass the previous `next_before`; `null` when nothing older is left), `?action=` one action, `?q=` text in actor, action or details (case-insensitive, at most 100 characters), `?security=1` only security-relevant entries. Each entry has `security: bool`; `actions` lists every action in the log. A filtered request reads at most 20,000 rows and may return fewer entries with a cursor to continue |
 | POST   | `/admin/users/<id>/login-link` | admin | One-time login code for that person |
 | GET    | `/admin/themes` | admin | Usable themes `{id, name, description, builtin}`, theme folders with `problems`, and `themes_dir` |
 | GET    | `/admin/events` | admin | All events with `status` and participant counts, plus `active_id`, `default_id` and `timezone` |
@@ -132,7 +132,7 @@ All endpoints are under `/api` and use JSON.
 | DELETE | `/admin/users/<id>` | admin | Remove the person |
 | GET/PUT| `/admin/settings` | admin | Read or update the event's settings (partial updates allowed; `amount` in €, `payment_reminders` true/false); also returns `mail_enabled` and `scheduler_last_run` |
 | POST   | `/admin/messages` | admin | `{audience: all \| open \| paid, subject, body}` → `{recipients}`; with `dry_run: true` only counts (mail on) |
-| GET    | `/admin/overview` | admin | Summary for `/admin`: current event, mail status, number of security warnings |
+| GET    | `/admin/overview` | admin | Summary for `/admin`: current event, mail status, number of security warnings, `audit: {count, security}` (entries of the last 24 hours) |
 | GET/PUT| `/admin/config/<section>` | admin | App-wide settings of `general`, `imprint`, `mail` or `security`: `{fields: [{key, type, value, …}]}`; secrets only report `set`. `PUT` takes `{key: value}`; an empty secret keeps it, `<key>_clear: true` removes it |
 | GET    | `/admin/mail/queue` | admin | Mail status and the mails that weren't sent yet |
 | POST   | `/admin/mail/retry` | admin | Try given-up mails again |
@@ -253,6 +253,9 @@ and deleting, loading only before registration opens, occupied seats, broken fil
 must be in `lanparty/opensource.py`) and the imprint settings.
 `tests/test_page_meta.py` covers the favicon and the public page's title and link-preview tags
 (escaping, upcoming and draft events, language).
+`tests/test_audit_page.py` covers the audit log page: paging without gaps, search, action and
+security filters (the same on SQLite and PostgreSQL), the bounded scan, strict query parameters
+and the overview count.
 `tests/test_owasp.py` covers the fixes from the OWASP Top 10 review: limits per IPv6 network, the
 audit log's privacy and retention, participant logout, input checks, 503 responses, and the
 supply-chain and container settings.

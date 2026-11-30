@@ -163,7 +163,7 @@ def create_app(config: dict | None = None) -> Flask:
 
     # /admin: login and overview; each area has its own page
     admin_pages = {"": "admin.html", "events": "admin-events.html", "settings": "admin-settings.html",
-                   "mail": "admin-mail.html", "security": "admin-security.html"}
+                   "mail": "admin-mail.html", "security": "admin-security.html", "audit": "admin-audit.html"}
 
     @app.get("/admin")
     @app.get("/admin/<area>")

@@ -397,7 +397,7 @@ more, `python -m lanparty.manage reset-admin-password` on the server deletes eve
 session, and `ADMIN_PASSWORD` works again.
 
 - **`/admin`**: login and an overview of the areas: the current event's numbers, mail status and
-  the number of security warnings.
+  the number of security warnings, and the audit log entries of the last 24 hours.
 - **`/admin/events`**: everything about one event (pick it at the top):
   - **Event** card: switch between events, create the next one, delete old ones (see [Events](#events)).
   - **Participants:** *Confirm payment* / *Mark unpaid*, **move** a person to any free seat or to
@@ -428,11 +428,13 @@ session, and `ADMIN_PASSWORD` works again.
   - **Participants' access** for one event: void unused login links, replace the personal links
     (optionally mailing new ones), or log every participant out on every device.
   - **Limits and timeouts:** rate limits, admin session lengths, audit log retention.
-  - **Audit log:** admin logins (including failed attempts, with the network they came from),
-    payments, moves, removals, login links, settings and configuration changes, messages sent,
-    released reservations and expired registrations, reminders, and networks that used up their
-    attempts at guessing the event code. Security-relevant entries are highlighted. Entries are
-    deleted after 365 days by default.
+- **`/admin/audit`**, the audit log: admin logins (including failed attempts, with the network they
+  came from), payments, moves, removals, login links, settings and configuration changes, messages
+  sent, released reservations and expired registrations, reminders, and networks that used up their
+  attempts at guessing the event code. Newest first, 200 at a time (*Load older entries* for more).
+  Search for a name, email or seat, pick one action, or show only the security-relevant entries,
+  which are highlighted. The overview counts the entries of the last 24 hours. Entries are deleted
+  after 365 days by default.
 
 </details>
 

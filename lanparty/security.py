@@ -166,15 +166,96 @@ def prune_audit_log() -> int:
     return count
 
 
-def audit_entries(limit: int = 200) -> list[dict]:
-    rows = get_db().execute(
-        "SELECT id, ts, actor, action, details FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
-    ).fetchall()
-    return [
-        {"id": r["id"], "ts": r["ts"], "actor": r["actor"], "action": r["action"],
-         "details": json.loads(r["details"]) if r["details"] else {}}
-        for r in rows
-    ]
+# actions the admin page highlights: logins, access and accounts, lockouts
+SECURITY_ACTIONS = frozenset({
+    "admin.login_failed", "admin.logout_all", "user.login_link_created", "event_code.limit_reached",
+    "admin.password_changed", "admin.password_change_failed", "admin.password_reset", "admin.session_ended",
+    "participants.access_reset", "mail.test_sent", "admin.account_created", "admin.account_removed",
+    "admin.accounts_reset", "admin.reauth_failed",
+})
+AUDIT_PAGE_MAX = 500        # entries per request
+AUDIT_SCAN_CHUNK = 500      # rows read per query while filtering
+AUDIT_SCAN_MAX = 20000      # rows one filtered request looks at, at most
+
+
+def is_security_relevant(action: str, details: dict) -> bool:
+    """Security-relevant entries: the actions above, a changed payment address or fee,
+    and changes to any app-wide section but the general one (mail, security, imprint)."""
+    if action in SECURITY_ACTIONS:
+        return True
+    if action == "settings.changed":
+        return "paypal_address" in details or "amount_cents" in details
+    if action == "config.changed":
+        return details.get("section") != "general"
+    return False
+
+
+def _audit_entry(row) -> dict:
+    details = json.loads(row["details"]) if row["details"] else {}
+    return {"id": row["id"], "ts": row["ts"], "actor": row["actor"], "action": row["action"],
+            "details": details, "security": is_security_relevant(row["action"], details)}
+
+
+def audit_page(limit: int = 200, before: int | None = None, action: str | None = None,
+               query: str = "", security_only: bool = False) -> tuple[list[dict], int | None]:
+    """Up to ``limit`` entries older than id ``before``, newest first, and the id to pass as
+    ``before`` for the next page (None when nothing older is left).
+
+    ``query`` matches actor, action and details case-insensitively (in Python, so it
+    behaves the same on SQLite and PostgreSQL). Filtering reads the log in chunks and stops
+    after AUDIT_SCAN_MAX rows; the returned cursor then continues where it stopped."""
+    db = get_db()
+    needle = query.casefold()
+    filtered = bool(needle) or security_only
+    found: list[dict] = []
+    cursor, scanned = before, 0
+    while True:
+        sql, params = "SELECT id, ts, actor, action, details FROM audit_log WHERE true", []
+        if cursor is not None:
+            sql += " AND id < ?"
+            params.append(cursor)
+        if action:
+            sql += " AND action = ?"
+            params.append(action)
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(AUDIT_SCAN_CHUNK if filtered else limit - len(found))
+        rows = db.execute(sql, params).fetchall()
+        for row in rows:
+            cursor, scanned = row["id"], scanned + 1
+            if needle and needle not in f"{row['actor']}\n{row['action']}\n{row['details']}".casefold():
+                continue
+            entry = _audit_entry(row)
+            if security_only and not entry["security"]:
+                continue
+            found.append(entry)
+            if len(found) == limit:
+                return found, (cursor if _older_entries_exist(cursor, action) else None)
+        if len(rows) < params[-1]:
+            return found, None
+        if scanned >= AUDIT_SCAN_MAX:
+            return found, cursor
+
+
+def _older_entries_exist(before: int, action: str | None) -> bool:
+    sql, params = "SELECT 1 FROM audit_log WHERE id < ?", [before]
+    if action:
+        sql += " AND action = ?"
+        params.append(action)
+    return get_db().execute(sql + " LIMIT 1", params).fetchone() is not None
+
+
+def audit_actions() -> list[str]:
+    """Every action in the log, for the filter on the audit page."""
+    return [r["action"] for r in get_db().execute(
+        "SELECT DISTINCT action FROM audit_log ORDER BY action").fetchall()]
+
+
+def audit_summary(hours: int = 24) -> dict:
+    """Entries of the last ``hours`` and how many of them are security-relevant."""
+    rows = get_db().execute("SELECT action, details FROM audit_log WHERE ts >= ?", (utc_now(-hours),)).fetchall()
+    security = sum(1 for r in rows
+                   if is_security_relevant(r["action"], json.loads(r["details"]) if r["details"] else {}))
+    return {"count": len(rows), "security": security}
 
 
 # --- admin sessions --------------------------------------------------------

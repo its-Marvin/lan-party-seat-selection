@@ -181,7 +181,7 @@ def _validate_field(field: Field, raw) -> str:
             raise ConfigError(tr("{field} must be true or false.", field=name))
         return "1" if raw else "0"
     if field.kind == "int":
-        if isinstance(raw, str) and raw.strip().isdigit():
+        if isinstance(raw, str) and raw.strip().isascii() and raw.strip().isdigit() and len(raw.strip()) <= 18:
             raw = int(raw)
         if isinstance(raw, bool) or not isinstance(raw, int) or not field.minimum <= raw <= field.maximum:
             raise ConfigError(tr("{field} must be a whole number between {min} and {max}.", field=name,

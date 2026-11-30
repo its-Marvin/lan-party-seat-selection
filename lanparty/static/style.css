@@ -351,6 +351,8 @@ button.seat:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 .audit-table td { font-size: .8rem; vertical-align: top; }
 .audit-table .details { font-family: var(--font-mono); word-break: break-word; color: var(--muted); }
 .audit-table .action-security { color: var(--danger-text); }
+.audit-filter label.checkbox { flex-wrap: nowrap; align-items: flex-start; }
+.audit-filter label.checkbox input { margin-top: .2rem; flex-shrink: 0; }
 
 /* layout editor */
 .editor-toolbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin-bottom: .75rem; }

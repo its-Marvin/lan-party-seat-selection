@@ -153,8 +153,11 @@ def test_reaching_the_event_code_limit_is_audited_once(app, client):
     entries = audit(app, "event_code.limit_reached")
     assert len(entries) == 1
     assert entries[0]["network"] == "203.0.113.0/24" and entries[0]["attempts"] == limit
-    # the admin page highlights it
-    assert '"event_code.limit_reached"' in (ROOT / "lanparty/static/admin-security.js").read_text()
+    # the audit page highlights it
+    admin = app.test_client()
+    admin_login(admin)
+    [entry] = [e for e in admin.get("/api/admin/audit").get_json()["entries"] if e["action"] == "event_code.limit_reached"]
+    assert entry["security"] is True
 
 
 def test_old_audit_entries_are_deleted(app, client):

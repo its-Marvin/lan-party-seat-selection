@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAN Party – Admin: Audit log</title>
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/theme.js"></script>
+  <script src="/static/i18n.js"></script>
+  <script src="/static/locales/en-US.js"></script>
+  <script src="/static/locales/de-DE.js"></script>
+  <script src="/static/locales/es-ES.js"></script>
+  <script src="/static/locales/fr-FR.js"></script>
+  <script src="/static/locales/da-DK.js"></script>
+  <script src="/static/locales/sv-SE.js"></script>
+  <script src="/static/locales/it-IT.js"></script>
+  <script src="/static/locales/pt-PT.js"></script>
+  <script src="/static/locales/pl-PL.js"></script>
+  <script src="/static/common.js" defer></script>
+  <script src="/static/admin-common.js" defer></script>
+  <script src="/static/admin-audit.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap header-row">
+      <h1 data-i18n="admin.audit.title">Audit log</h1>
+      <div class="header-actions">
+        <a href="/" data-i18n="admin.publicPage">← Public page</a>
+        <div class="header-switches">
+          <select id="lang-select" aria-label="Language" data-i18n-attr="aria-label:common.language">
+            <option value="da-DK" lang="da-DK">Dansk</option>
+            <option value="de-DE" lang="de-DE">Deutsch</option>
+            <option value="en-US" lang="en-US">English</option>
+            <option value="es-ES" lang="es-ES">Español</option>
+            <option value="fr-FR" lang="fr-FR">Français</option>
+            <option value="it-IT" lang="it-IT">Italiano</option>
+            <option value="pl-PL" lang="pl-PL">Polski</option>
+            <option value="pt-PT" lang="pt-PT">Português</option>
+            <option value="sv-SE" lang="sv-SE">Svenska</option>
+          </select>
+          <select id="mode-select" aria-label="Colour mode" data-i18n-attr="aria-label:common.mode">
+            <option value="auto" data-i18n="common.mode.auto">◐ Auto</option>
+            <option value="light" data-i18n="common.mode.light">☀ Light</option>
+            <option value="dark" data-i18n="common.mode.dark">☾ Dark</option>
+          </select>
+        </div>
+        <span id="session-controls" hidden>
+          <span class="muted small" id="actor"></span>
+          <button type="button" id="logout" data-i18n="admin.logout">Log out</button>
+          <button type="button" id="logout-all" data-i18n="admin.logoutAll" data-i18n-attr="title:admin.logoutAllTitle"
+                  title="End every admin session, e.g. after a device was lost">Log out everywhere</button>
+        </span>
+      </div>
+    </div>
+    <nav class="wrap admin-nav" id="admin-nav" hidden aria-label="Admin areas" data-i18n-attr="aria-label:admin.nav.label">
+      <a href="/admin" data-i18n="admin.nav.overview">Overview</a>
+      <a href="/admin/events" data-i18n="admin.nav.events">Events</a>
+      <a href="/admin/settings" data-i18n="admin.nav.settings">Settings</a>
+      <a href="/admin/mail" data-i18n="admin.nav.mail">Mail</a>
+      <a href="/admin/security" data-i18n="admin.nav.security">Security</a>
+      <a href="/admin/audit" data-i18n="admin.nav.audit">Audit log</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="card" id="login-card" hidden>
+      <h2 data-i18n="admin.login.title">Log in</h2>
+      <form id="login-form" class="form-row">
+        <label><span data-i18n="admin.login.name">Admin name</span>
+          <input name="name" maxlength="40" required autocomplete="name"></label>
+        <label><span data-i18n="admin.login.password">Password</span>
+          <input type="password" name="password" required autocomplete="current-password"></label>
+        <button class="primary" data-i18n="admin.login.submit">Log in</button>
+      </form>
+      <p id="login-msg" class="message"></p>
+    </section>
+
+    <div id="admin-area" hidden>
+      <section class="card">
+        <div class="header-row">
+          <h2 data-i18n="admin.audit.entries">Entries</h2>
+          <button type="button" id="refresh-audit" data-i18n="admin.audit.refresh">Refresh</button>
+        </div>
+        <p class="muted small" data-i18n="admin.audit.intro">Newest first: admin logins (including failed attempts), payments, moves,
+          removals, login links, settings and layout changes, and automatically released reservations.
+          Security-relevant entries are highlighted.</p>
+        <form id="audit-filter" class="settings audit-filter" role="search">
+          <fieldset>
+            <legend data-i18n="admin.audit.filter">Filter</legend>
+            <label><span data-i18n="admin.audit.search">Search (name, email, seat, …)</span>
+              <input type="search" name="q" maxlength="100" autocomplete="off" spellcheck="false"></label>
+            <label><span data-i18n="admin.audit.action">Action</span>
+              <select name="action"><option value="" data-i18n="admin.audit.allActions">All actions</option></select></label>
+            <label class="checkbox full"><input type="checkbox" name="security">
+              <span data-i18n="admin.audit.securityOnly">Only security-relevant entries</span></label>
+          </fieldset>
+        </form>
+        <p class="muted small" id="audit-status" aria-live="polite"></p>
+        <div class="table-wrap">
+          <table class="audit-table stack">
+            <thead><tr>
+              <th data-i18n="admin.audit.time">Time</th><th data-i18n="admin.audit.who">Who</th>
+              <th data-i18n="admin.audit.action">Action</th><th data-i18n="admin.audit.details">Details</th>
+            </tr></thead>
+            <tbody id="audit"></tbody>
+          </table>
+        </div>
+        <div class="actions"><button type="button" id="audit-more" hidden data-i18n="admin.audit.more">Load older entries</button></div>
+        <p id="audit-msg" class="message"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
