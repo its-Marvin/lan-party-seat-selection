@@ -158,6 +158,7 @@ I18N.add("pt-PT", {
   "admin.mailPage.schedulerMissing": "O agendador não está a correr (python -m lanparty.jobs; no Docker, o serviço scheduler). Os lembretes e as novas tentativas de emails falhados precisam dele.",
   "admin.mailPage.schedulerOk": "O agendador está a correr (última execução {date}).",
   "admin.mailPage.sending": "A enviar…",
+  "admin.mailPage.serverReply": "O servidor de email respondeu: {reply}",
   "admin.mailPage.state": "Estado",
   "admin.mailPage.status": "Estado",
   "admin.mailPage.subject": "Assunto",

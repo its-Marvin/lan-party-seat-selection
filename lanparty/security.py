@@ -170,7 +170,7 @@ def prune_audit_log() -> int:
 SECURITY_ACTIONS = frozenset({
     "admin.login_failed", "admin.logout_all", "user.login_link_created", "event_code.limit_reached",
     "admin.password_changed", "admin.password_change_failed", "admin.password_reset", "admin.session_ended",
-    "participants.access_reset", "mail.test_sent", "admin.account_created", "admin.account_removed",
+    "participants.access_reset", "mail.test_sent", "mail.test_failed", "admin.account_created", "admin.account_removed",
     "admin.accounts_reset", "admin.reauth_failed",
 })
 AUDIT_PAGE_MAX = 500        # entries per request

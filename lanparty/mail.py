@@ -308,23 +308,26 @@ def deliver_pending(limit: int = 100) -> int:
     return sent
 
 
-def send_test(mail_id: int) -> str | None:
-    """Send the test mail ``mail_id`` right now and delete it; returns the error, or
-    None if the mail server took it. Test mails are never queued for others
-    (``deliver_pending`` skips them), so the result is this mail's own."""
+def send_test(mail_id: int) -> tuple[str | None, str | None]:
+    """Send the test mail ``mail_id`` right now and delete it. Returns ``(error, reply)``:
+    the error (None if the mail server took the mail) and the server's answer to it
+    (for example "250 2.0.0 Ok: queued as 4ABC123", to look up in the provider's log).
+    Test mails are never queued for others (``deliver_pending`` skips them), so the
+    result is this mail's own."""
     db = get_db()
     row = db.execute("SELECT * FROM mail_outbox WHERE id = ? AND kind = 'test'", (mail_id,)).fetchone()
     db.commit()
     error = "?" if row is None else None
+    reply = None
     if row is not None:
         try:
-            _send(row)
+            reply = _send(row)
         except Exception as err:  # noqa: BLE001 - reported to the admin
             log.warning("Sending the test mail failed: %s", err)
-            error = str(err)[:500] or err.__class__.__name__
+            error = _one_line(err)[:500] or err.__class__.__name__
     db.execute("DELETE FROM mail_outbox WHERE id = ?", (mail_id,))
     db.commit()
-    return error
+    return error, reply
 
 
 def prune_outbox() -> int:
@@ -352,20 +355,22 @@ def build_message(recipient: str, subject: str, text: str, body_html: str, sende
     return msg
 
 
-def _send(row) -> None:
+def _send(row) -> str | None:
     sender = row["body_text"].split("\n", 1)[0]   # the event name heads every mail
-    transmit(build_message(row["recipient"], row["subject"], row["body_text"], row["body_html"], sender))
+    return transmit(build_message(row["recipient"], row["subject"], row["body_text"], row["body_html"], sender))
 
 
-def transmit(msg: EmailMessage) -> None:
+def transmit(msg: EmailMessage) -> str | None:
+    """Send ``msg``; returns the mail server's answer to it (one line), or what the
+    development backend did instead. Raises on any failure."""
     backend = current_app.config["MAIL_BACKEND"]
     if backend == "memory":
         current_app.extensions.setdefault("sent_mail", []).append(msg)
-        return
+        return "250 kept in memory (MAIL_BACKEND=memory)"
     if backend == "console":
         log.warning("Mail (MAIL_BACKEND=console, not sent) to %s: %s\n%s",
                     msg["To"], msg["Subject"], msg.get_body(("plain",)).get_content())
-        return
+        return "not sent: only logged (MAIL_BACKEND=console)"
     value = appsettings.value
     security, host = value("smtp_security"), value("smtp_host")
     port = value("smtp_port") or (465 if security == "ssl" else 587)
@@ -379,7 +384,23 @@ def transmit(msg: EmailMessage) -> None:
             server.starttls(context=context)
         if value("smtp_username"):
             server.login(value("smtp_username"), value("smtp_password"))
-        server.send_message(msg)
+        return _send_with_reply(server, msg)
+
+
+def _send_with_reply(server: smtplib.SMTP, msg: EmailMessage) -> str | None:
+    """``server.send_message(msg)``, keeping the server's answer to the message (DATA),
+    which carries its queue id; smtplib itself drops it."""
+    answer: list[str] = []
+    data = server.data
+
+    def keep_reply(content):
+        code, text = data(content)
+        answer.append(_one_line(f"{code} {text.decode('utf-8', 'replace')}")[:300])
+        return code, text
+
+    server.data = keep_reply
+    server.send_message(msg)
+    return answer[-1] if answer else None
 
 
 # --- sending right after a request --------------------------------------------------

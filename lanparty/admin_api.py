@@ -151,11 +151,14 @@ def admin_mail_test():
     event_id = ev.active_id() or ev.default_admin_id()
     with write_transaction():
         mail_id = notify.test_mail(to, cfg.load(event_id))
-        sec.record_audit(actor(), "mail.test_sent", to=to)
-    error = mail.send_test(mail_id)       # this mail only, never retried
+    error, reply = mail.send_test(mail_id)       # this mail only, never retried
+    # audited after the attempt, with its outcome: the server's answer has the queue id
+    # to look up in the provider's log
     if error is not None:
+        sec.audit(actor(), "mail.test_failed", to=to, error=error)
         raise ApiError(502, tr("Sending failed: {error}", error=error))
-    return jsonify(ok=True)
+    sec.audit(actor(), "mail.test_sent", to=to, server_reply=reply)
+    return jsonify(ok=True, server_reply=reply)
 
 
 # --- security (/admin/security) -----------------------------------------------------

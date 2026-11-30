@@ -107,10 +107,17 @@ def payment_reminder(user, event: dict) -> None:
 
 def payment_confirmed(user, event: dict, access_code: str) -> None:
     lang = lang_of(user)
-    m = mail.Mail(lang, tr_in(lang, "{event}: your seat {seat} is confirmed", event=event["event_name"],
-                              seat=user["seat"] or "–"))
-    _greeting(m, user)
-    m.p(tr_in(lang, "your payment has arrived: your seat is confirmed. See you there!"))
+    if user["seat"]:
+        m = mail.Mail(lang, tr_in(lang, "{event}: your seat {seat} is confirmed", event=event["event_name"],
+                                  seat=user["seat"]))
+        _greeting(m, user)
+        m.p(tr_in(lang, "your payment has arrived: your seat is confirmed. See you there!"))
+    else:
+        # an admin can confirm a payment before the person picked a seat
+        m = mail.Mail(lang, tr_in(lang, "{event}: your payment is confirmed", event=event["event_name"]))
+        _greeting(m, user)
+        m.p(tr_in(lang, "your payment has arrived. You don't have a seat yet: pick one on the site, "
+                        "it's yours as soon as you choose it."))
     m.facts(_event_facts(lang, event, user["seat"])
             + [(tr_in(lang, "Paid"), _money(user["paid_amount_cents"] or 0, lang))])
     _access_link(m, access_code)

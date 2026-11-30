@@ -417,6 +417,10 @@ session, and `ADMIN_PASSWORD` works again.
   how long new registrations have to confirm their address (default 120 minutes) and how long
   before the deadline reminders go out (default 48 hours). Shows the mail status, sends a test
   mail, and lists mails that are waiting or failed (with a button to try failed ones again).
+  After a test mail it shows the mail server's answer, for example `250 2.0.0 Ok: queued as
+  4ABC123`; look that id up in your mail provider's log if the mail doesn't arrive. "Sent" means
+  your mail server accepted it: if it then gets lost, check the recipient's spam folder or
+  quarantine and the sender address's mailbox for a bounce.
 - **`/admin/security`**:
   - **Checks:** HTTPS and the secure cookie flag, the proxy setting, start mode or the number of
     admin accounts (and passwords unchanged for a year), events without (or with short) event codes, mail encryption and failures, whether the
@@ -477,7 +481,7 @@ pass failed). `--check` exits with 0 if
 a pass finished recently (for health checks); the admin pages warn when it isn't running.
 
 **Maintenance:** `python -m lanparty.manage test-mail you@example.com` sends a test mail with the
-saved settings; `python -m lanparty.manage reset-admin-password` deletes every admin account and
+saved settings and prints the mail server's answer; `python -m lanparty.manage reset-admin-password` deletes every admin account and
 session, so `ADMIN_PASSWORD` works again (start mode).
 
 </details>

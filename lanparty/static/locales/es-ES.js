@@ -158,6 +158,7 @@ I18N.add("es-ES", {
   "admin.mailPage.schedulerMissing": "El planificador no está en marcha (python -m lanparty.jobs; en Docker el servicio scheduler). Los recordatorios y los reintentos de correos fallidos lo necesitan.",
   "admin.mailPage.schedulerOk": "El planificador está en marcha (última ejecución {date}).",
   "admin.mailPage.sending": "Enviando…",
+  "admin.mailPage.serverReply": "El servidor de correo respondió: {reply}",
   "admin.mailPage.state": "Estado",
   "admin.mailPage.status": "Estado",
   "admin.mailPage.subject": "Asunto",

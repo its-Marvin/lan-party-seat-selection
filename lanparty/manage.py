@@ -41,11 +41,13 @@ def test_mail(app, recipient: str) -> int:
         event_id = ev.active_id() or ev.default_admin_id()
         with write_transaction():
             mail_id = notify.test_mail(recipient, cfg.load(event_id))
-        error = mail.send_test(mail_id)
+        error, reply = mail.send_test(mail_id)
         if error is not None:
+            sec.audit("console", "mail.test_failed", to=recipient, error=error)
             print(f"Sending failed: {error}")
             return 1
-    print(f"Test mail sent to {recipient}.")
+        sec.audit("console", "mail.test_sent", to=recipient, server_reply=reply)
+    print(f"Test mail sent to {recipient}." + (f" The mail server answered: {reply}" if reply else ""))
     return 0
 
 
