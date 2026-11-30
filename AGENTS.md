@@ -80,7 +80,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/events.py` | Events and their status from dates (`local_now()` in `TIMEZONE`), `active_id()` (cached in `g`), `default_admin_id()`, overlap check, `create()`/`delete()` (no commit) |
 | `lanparty/settings.py` | Per-event settings: `DEFAULTS`, `load(event_id)`, `validate_update(data, event_id)`, `save(values, event_id)` (does **not** commit) |
 | `lanparty/layout.py` | Seat layout model: validation, `seat_ids`, `plan_seat_moves`, `load(event_id)`, `save(layout, moves, event_id)` (no commit) |
-| `lanparty/security.py` | IP hashing (peppered), rate limits `consume()`/`release()`, audit log, server-side admin sessions, admin accounts (`admin_users`, scrypt; `authenticate_admin()`, `check_session_password()`, `session_still_valid()`, `session_tag()`), start mode with `ADMIN_PASSWORD` while no account exists |
+| `lanparty/security.py` | IP hashing (peppered), rate limits `consume()`/`release()`, audit log (`audit_page()` with cursor and filters, `is_security_relevant()`, `audit_summary()`), server-side admin sessions, admin accounts (`admin_users`, scrypt; `authenticate_admin()`, `check_session_password()`, `session_still_valid()`, `session_tag()`), start mode with `ADMIN_PASSWORD` while no account exists |
 | `lanparty/appsettings.py` | App-wide settings edited on `/admin/settings`, `/admin/mail`, `/admin/security`: `FIELDS` (section, type, env default), `value(key)`, `config_value(CONFIG_KEY)`, `validate_update()`, `save()` (no commit). Stored as `cfg.<key>` in `settings`; unset = `app.config` (env) default |
 | `lanparty/admin_api.py` | Endpoints of the admin areas (config sections, overview, mail queue/test/retry, admin accounts and own password, sessions, participant access, security checks); adds routes to the `/api` blueprint |
 | `lanparty/mail.py` | Mail core: `enabled()`/`problems()`, `Mail` blocks → text + HTML in the event theme's light tokens (`palette()`), outbox `enqueue()` (inside the write transaction), `deliver_pending()` (claims rows; skips test mails), `send_test()`, `flush_soon()` (background thread; synchronous under TESTING), `transmit()` (SMTP, or `MAIL_BACKEND` console/memory) |
@@ -91,8 +91,8 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/common.js` | `api()`, token and event-code storage, `el()`, `showMessage`, `buildArea()` (shared seat-map renderer, optional `view` crop), `contentBounds()` |
 | `lanparty/static/app.js` | Public page: access cards, seat map (fit and crop on phones), payment dialog, login links, 15 s polling |
 | `lanparty/static/admin-events.js` | `/admin/events`: session, event switcher, participants table, messages, event settings, unsaved-work handling |
-| `lanparty/static/admin-common.js` | Shared by `/admin`, `/admin/settings`, `/admin/mail`, `/admin/security`: `AdminShell` (login card, keeps form edits across re-login), `configForm()` (renders appsettings fields; label keys in `CONFIG_TEXT`) |
-| `lanparty/static/admin-{overview,settings,mail,security}.js` | One script per admin area (the audit log is on the security page) |
+| `lanparty/static/admin-common.js` | Shared by `/admin`, `/admin/settings`, `/admin/mail`, `/admin/security`, `/admin/audit`: `AdminShell` (login card, keeps form edits across re-login), `configForm()` (renders appsettings fields; label keys in `CONFIG_TEXT`) |
+| `lanparty/static/admin-{overview,settings,mail,security,audit}.js` | One script per admin area |
 | `lanparty/static/layout-editor.js` | Drag-and-drop layout editor (`window.LayoutEditor`) |
 | `lanparty/i18n.py` | Server translations: `tr(template, **params)` (English template = key into `lanparty/locales/<lang>.json`), `tr_in(lang, template, …)` for mails, `N_()` marks constants; language from `X-Lang`, else `Accept-Language` |
 | `lanparty/static/i18n.js` | Browser translations: `t(key, params)`, `tNodes()` (placeholders as DOM nodes), plural via `key.one/.other`, applies `data-i18n*` attributes on DOMContentLoaded; language switch reloads the page |
@@ -105,7 +105,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/layout-templates.js` | Template panel in the layout card (`window.LayoutTemplates`: list, preview via `buildArea`, load/save/delete) |
 | `lanparty/static/favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | Icons (the PNG/ICO are rendered from the SVG; the touch icon without rounded corners, iOS rounds them) |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
-| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head), `test_footer_pages` (footer, open-source list, imprint) |
+| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head), `test_footer_pages` (footer, open-source list, imprint), `test_audit_page` (audit log paging, filters, parameters) |
 
 ## Rules that must not break
 
@@ -241,6 +241,14 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - Audit everything an admin would want to trace (`security.audit`). Inside a write transaction
   use `security.record_audit()` (no commit), so the entry describes exactly the change made under
   that lock; `assign_seat()` audits seat moves and paid switches that way.
+- Which entries count as security-relevant is decided only on the server
+  (`security.is_security_relevant()`, entries carry `security`); the audit page and the overview
+  count use that flag. A new sensitive action goes into `SECURITY_ACTIONS`. Audit search runs in
+  Python (`casefold()`), not in SQL, so it behaves the same on SQLite and PostgreSQL and the text
+  is never part of a query; a filtered request reads at most `AUDIT_SCAN_MAX` rows and hands back
+  a `next_before` cursor.
+- Numbers from query strings or JSON text: check `isascii()` as well as `isdigit()` and bound
+  the length (`"²".isdigit()` is true, but `int("²")` raises).
 
 ### Mail and app-wide settings
 - Mail is optional; every mail feature must degrade to the old behaviour when `mail.enabled()` is
@@ -318,7 +326,8 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - Public-page polling skips unchanged panels (fingerprints in `rendered`) and keeps focus via
   `data-focus-key` and `keepFocus()`. Keep this when re-rendering.
 - Admin pages: `/admin` (login + overview), `/admin/events`, `/admin/settings`, `/admin/mail`,
-  `/admin/security`, each a static HTML page with the same header and login card. Never show
+  `/admin/security`, `/admin/audit`, each a static HTML page with the same header and login card
+  (a new one goes into `admin_pages` in `__init__.py`, every page's nav and `PAGE_PATHS`). Never show
   admin data without a session. Unsaved layout or settings changes stay
   in memory across a re-login (`LayoutEditor.isDirty()`, `settingsDirty`). Lock forms or
   snapshot drafts while a save is pending.
@@ -366,7 +375,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   Playwright at 1280 px (phone: 375 px, scale 2). Never take them from `instance/dev.sqlite3`.
   Retake them when the UI they show changes visibly.
 
-## Current state (2026-11-29)
+## Current state (2026-11-30)
 
 - Everything is merged into `main`: #1 (the app), #2 (mobile layout, paid seat switching,
   Auto/Light/Dark, 7-day login links), #3 (several events, `TIMEZONE`), #4 (per-event themes,
@@ -382,7 +391,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   (`layout_templates.py`, three examples copied into `LAYOUT_TEMPLATES_DIR` once, Docker volume).
   #17 added the favicon and the event name in the public page's `<title>` and
   Open Graph tags (rendered on the server, for link previews). The PR after that added the public
-  footer (GitHub link, `/open-source` page, optional imprint on `/admin/settings`). After the stack went wrong (see below), #3 and #4 reached `main`
+  footer (GitHub link, `/open-source` page, optional imprint on `/admin/settings`). The audit
+  log then moved from `/admin/security` to its own page `/admin/audit` (paging, search, action
+  and security filters, an overview card with the last 24 hours). After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.

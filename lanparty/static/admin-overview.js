@@ -21,6 +21,7 @@ async function loadOverview() {
   $("ov-security").textContent = data.warnings
     ? t("admin.overview.warnings", { count: data.warnings }) : t("admin.overview.noWarnings");
   $("ov-security").classList.toggle("warning", data.warnings > 0);
+  $("ov-audit").textContent = t("admin.overview.audit", { count: data.audit.count, security: data.audit.security });
 }
 
 document.addEventListener("DOMContentLoaded", () => {

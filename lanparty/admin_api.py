@@ -91,6 +91,7 @@ def admin_overview():
         warnings=sum(1 for c in checks if c["level"] == "warn"),
         settings={"public_url": appsettings.value("public_url"), "timezone": appsettings.value("timezone")},
         scheduler_last_run=scheduler_last_run(),
+        audit=sec.audit_summary(),
     )
 
 

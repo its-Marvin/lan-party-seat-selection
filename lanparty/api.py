@@ -880,7 +880,7 @@ def admin_event_id() -> int:
     raw = request.args.get("event")
     if raw is None:
         return ev.default_admin_id()
-    if not raw.isdigit() or len(raw) > 9:
+    if not raw.isascii() or not raw.isdigit() or len(raw) > 9:
         raise ApiError(400, tr("'event' must be an event id."))
     if ev.get(int(raw)) is None:
         raise ApiError(404, tr("Event not found."))
@@ -993,8 +993,24 @@ def admin_session():
 @bp.get("/admin/audit")
 @admin_required
 def admin_audit():
+    """A page of the audit log, newest first: ``?before=<id>`` continues with older entries
+    (the ``next_before`` of the previous page), ``limit`` (1–500, default 200), ``action``
+    (exact), ``q`` (text in actor, action or details), ``security=1`` (only the highlighted ones)."""
+    args = request.args
+    before = args.get("before")
+    if before is not None and (not before.isascii() or not before.isdigit() or len(before) > 18):
+        raise ApiError(400, tr("'before' must be an entry id."))
+    limit = args.get("limit", "200")
+    if not limit.isascii() or not limit.isdigit() or len(limit) > 4 or not 1 <= int(limit) <= sec.AUDIT_PAGE_MAX:
+        raise ApiError(400, tr("'limit' must be a number from 1 to {max}.", max=sec.AUDIT_PAGE_MAX))
+    query, action = args.get("q", "").strip(), args.get("action", "").strip()
+    if len(query) > 100 or len(action) > 100:
+        raise ApiError(400, tr("The filter is too long (100 characters at most)."))
     sec.prune_audit_log()
-    return jsonify(entries=sec.audit_entries())
+    entries, next_before = sec.audit_page(limit=int(limit), before=int(before) if before is not None else None,
+                                          action=action or None, query=query,
+                                          security_only=args.get("security") == "1")
+    return jsonify(entries=entries, next_before=next_before, actions=sec.audit_actions())
 
 
 @bp.get("/admin/users")

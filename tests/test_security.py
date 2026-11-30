@@ -415,8 +415,8 @@ def test_admin_actions_are_audited(app, client):
 
 def sql_entries(app):
     with app.test_request_context():
-        from lanparty.security import audit_entries
-        return audit_entries()
+        from lanparty.security import audit_page
+        return audit_page()[0]
 
 
 def test_audit_requires_admin(client):

@@ -132,7 +132,7 @@ def validate_update(data: dict, event_id: int) -> dict:
         out["amount_cents"] = str(parse_amount(data["amount"]))
     if "reservation_hours" in data:
         hours = data["reservation_hours"]
-        if isinstance(hours, str) and hours.strip().isdigit():
+        if isinstance(hours, str) and hours.strip().isascii() and hours.strip().isdigit() and len(hours.strip()) <= 18:
             hours = int(hours)
         if isinstance(hours, bool) or not isinstance(hours, int) or not 0 <= hours <= MAX_RESERVATION_HOURS:
             raise SettingsError(
