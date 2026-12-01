@@ -132,7 +132,7 @@ All endpoints are under `/api` and use JSON.
 | DELETE | `/admin/users/<id>` | admin | Remove the person |
 | GET/PUT| `/admin/settings` | admin | Read or update the event's settings (partial updates allowed; `amount` in €, `payment_reminders` true/false); also returns `mail_enabled` and `scheduler_last_run` |
 | POST   | `/admin/messages` | admin | `{audience: all \| open \| paid, subject, body}` → `{recipients}`; with `dry_run: true` only counts (mail on) |
-| GET    | `/admin/overview` | admin | Summary for `/admin`: current event, mail status, number of security warnings, `audit: {count, security}` (entries of the last 24 hours) |
+| GET    | `/admin/overview` | admin | Summary for `/admin`: current event, mail status, number of security warnings, `audit: {count, security}` (entries of the last 24 hours), `notifications: {mail, webhook, blocked, failed}` (the acting admin's own: kinds per channel, kinds that can't be sent yet, given-up webhook requests; `null` in start mode) |
 | GET/PUT| `/admin/config/<section>` | admin | App-wide settings of `general`, `imprint`, `mail` or `security`: `{fields: [{key, type, value, …}]}`; secrets only report `set`. `PUT` takes `{key: value}`; an empty secret keeps it, `<key>_clear: true` removes it |
 | GET    | `/admin/mail/queue` | admin | Mail status and the mails that weren't sent yet |
 | POST   | `/admin/mail/retry` | admin | Try given-up mails again |

@@ -397,7 +397,9 @@ more, `python -m lanparty.manage reset-admin-password` on the server deletes eve
 session, and `ADMIN_PASSWORD` works again.
 
 - **`/admin`**: login and an overview of the areas: the current event's numbers, mail status and
-  the number of security warnings, and the audit log entries of the last 24 hours.
+  the number of security warnings, your own notifications (how many go by mail and by webhook,
+  and a warning when some can't be sent or webhook requests failed), and the audit log entries of
+  the last 24 hours.
 - **`/admin/events`**: everything about one event (pick it at the top):
   - **Event** card: switch between events, create the next one, delete old ones (see [Events](#events)).
   - **Participants:** *Confirm payment* / *Mark unpaid*, **move** a person to any free seat or to

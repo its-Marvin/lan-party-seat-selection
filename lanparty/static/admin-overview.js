@@ -21,6 +21,14 @@ async function loadOverview() {
   $("ov-security").textContent = data.warnings
     ? t("admin.overview.warnings", { count: data.warnings }) : t("admin.overview.noWarnings");
   $("ov-security").classList.toggle("warning", data.warnings > 0);
+  const n = data.notifications;
+  const notes = !n ? [t("admin.overview.notifyNoAccount")]
+    : !n.mail && !n.webhook ? [t("admin.overview.notifyOff")]
+    : [t("admin.overview.notifyOn", { mail: n.mail, webhook: n.webhook })];
+  if (n?.blocked) notes.push(t("admin.overview.notifyBlocked", { count: n.blocked }));
+  if (n?.failed) notes.push(t("admin.overview.notifyFailed", { count: n.failed }));
+  $("ov-notifications").textContent = notes.join(" ");
+  $("ov-notifications").classList.toggle("warning", Boolean(n && (n.blocked || n.failed)));
   $("ov-audit").textContent = t("admin.overview.audit", { count: data.audit.count, security: data.audit.security });
 }
 

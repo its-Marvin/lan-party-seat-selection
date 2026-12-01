@@ -296,7 +296,8 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 ### Admin notifications and webhooks
 - Notifications belong to **admin accounts** (`admin_users.notify_*`, `webhook_url`, `webhook_secret`);
   start mode has none (409). Every admin sees and edits only their own; the webhook URL and secret
-  are never returned to anyone else (`/admin/admins` doesn't include them).
+  are never returned to anyone else (`/admin/admins` doesn't include them). The overview card on
+  `/admin` (`notifications_overview()`) shows only the acting admin's counts, no addresses.
 - Only participants' actions and the clock are reported, never an admin's own change: call
   `notifications.seat_changed()` only for `by_participant` in `assign_seat()`. A new kind goes into
   `KINDS`, `TYPES`, `summary()`, the `admin.notify.kind.*`/`kindHelp.*` keys and the README table.
@@ -436,7 +437,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   and security filters, an overview card with the last 24 hours). After that, test mails show and
   audit the mail server's answer, and the payment mail for someone without a seat got its own subject (#21). The PR after that added admin
   notifications (`/admin/notifications`: mail and/or signed HTTPS webhooks per admin and kind,
-  SSRF-checked). After the stack went wrong (see below), #3 and #4 reached `main`
+  SSRF-checked, #22), and the PR after that a notifications card on `/admin`. After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.
