@@ -530,3 +530,50 @@ def test_old_admin_tables_get_the_new_columns(tmp_path):
     app = make_app(tmp_path)
     with app.app_context():
         assert {"notify_prefs", "webhook_url", "webhook_secret"} <= get_db().columns("admin_users")
+
+
+# --- overview card (/admin) ---------------------------------------------------------------
+
+def overview(client):
+    return client.get("/api/admin/overview").get_json()["notifications"]
+
+
+def test_the_overview_has_a_notifications_card():
+    static = Path(__file__).resolve().parent.parent / "lanparty" / "static"
+    grid = (static / "admin.html").read_text().split('class="overview-grid"', 1)[1]
+    assert 'href="/admin/notifications"' in grid and 'id="ov-notifications"' in grid
+    assert '$("ov-notifications").textContent' in (static / "admin-overview.js").read_text()
+
+
+def test_the_overview_shows_no_notifications_in_start_mode(app):
+    assert overview(login(app, "Setup", START_PW)) is None
+
+
+def test_the_overview_counts_my_own_notifications(app, alice):
+    assert overview(alice) == {"mail": 0, "webhook": 0, "blocked": 0, "failed": 0}
+    prefs = {kind: {"mail": True, "webhook": kind != "registration_opened"} for kind in notifications.KINDS}
+    set_up(alice, prefs)
+    # mail is off here, so every kind with mail can't be sent yet
+    assert overview(alice) == {"mail": 4, "webhook": 3, "blocked": 4, "failed": 0}
+    sql(app, "INSERT INTO webhook_outbox (admin_id, kind, payload, attempts) "
+             "SELECT id, 'test', '{}', ? FROM admin_users", (webhooks.MAX_ATTEMPTS,))
+    assert overview(alice)["failed"] == 1
+
+
+def test_the_overview_never_shows_anothers_settings_or_addresses(app, alice):
+    set_up(alice)
+    login(app, "Alice", ALICE_PW).post("/api/admin/admins",
+                                       json={"name": "Bob", "password": "bob password 12", "current": ALICE_PW})
+    bob = login(app, "Bob", "bob password 12")
+    data = bob.get("/api/admin/overview").get_json()
+    assert data["notifications"] == {"mail": 0, "webhook": 0, "blocked": 0, "failed": 0}
+    assert HOOK not in json.dumps(data) and "whsec_" not in json.dumps(data)
+
+
+def test_a_complete_mail_setup_is_not_blocked(tmp_path):
+    app = make_app(tmp_path, mail=True)
+    starter = login(app, "Setup", START_PW)
+    starter.post("/api/admin/admins", json={"name": "Alice", "password": ALICE_PW, "current": START_PW})
+    client = login(app, "Alice", ALICE_PW)
+    set_up(client, {kind: {"mail": True} for kind in notifications.KINDS}, email="alice@example.com", url="")
+    assert overview(client) == {"mail": 4, "webhook": 0, "blocked": 0, "failed": 0}

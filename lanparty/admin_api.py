@@ -95,6 +95,7 @@ def admin_overview():
         settings={"public_url": appsettings.value("public_url"), "timezone": appsettings.value("timezone")},
         scheduler_last_run=scheduler_last_run(),
         audit=sec.audit_summary(),
+        notifications=notifications_overview(),
     )
 
 
@@ -455,6 +456,28 @@ def _own_account():
     if row is None:
         raise ApiError(401, tr("Admin login required."))
     return row
+
+
+def notifications_overview() -> dict | None:
+    """The acting admin's own notifications, for the card on /admin (None in start
+    mode): how many kinds go by mail and by webhook, how many of them can't be sent
+    yet, and failed webhook requests. Counts only: no addresses, no secret."""
+    if g.admin["admin_id"] is None:
+        return None
+    db = get_db()
+    row = db.execute("SELECT * FROM admin_users WHERE id = ?", (g.admin["admin_id"],)).fetchone()
+    if row is None:
+        return None
+    prefs = notifications.prefs_of(row)
+    by_mail = sum("mail" in channels for channels in prefs.values())
+    by_webhook = sum("webhook" in channels for channels in prefs.values())
+    mail_ok = mail.enabled() and bool(row["notify_email"])
+    blocked = sum(("mail" in channels and not mail_ok) or ("webhook" in channels and not row["webhook_url"])
+                  for channels in prefs.values())
+    failed = db.execute(
+        "SELECT COUNT(*) FROM webhook_outbox WHERE admin_id = ? AND sent_at IS NULL AND attempts >= ?",
+        (row["id"], webhooks.MAX_ATTEMPTS)).fetchone()[0]
+    return {"mail": by_mail, "webhook": by_webhook, "blocked": blocked, "failed": failed}
 
 
 def _notifications_payload(row) -> dict:
