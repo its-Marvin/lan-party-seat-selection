@@ -4,6 +4,7 @@ that keep webhooks from reaching into the server's own network."""
 
 from datetime import datetime, timedelta
 import hashlib
+from pathlib import Path
 import hmac
 import json
 import socket
@@ -71,7 +72,7 @@ def bodies(app):
 def set_up(client, prefs=None, email="", url=HOOK):
     res = client.put("/api/admin/notifications/targets", json={"email": email, "webhook_url": url, "current": ALICE_PW})
     assert res.status_code == 200, res.get_json()
-    res = client.put("/api/admin/notifications/prefs", json={"prefs": prefs or ALL_ON})
+    res = client.put("/api/admin/notifications/prefs", json={"prefs": ALL_ON if prefs is None else prefs})
     assert res.status_code == 200, res.get_json()
     return res.get_json()
 
@@ -137,6 +138,8 @@ def test_targets_need_the_current_password(app, alice):
     "https://localhost/x", "https://api.localhost/x",
     "https://127.0.0.1/x", "https://10.0.0.5/x", "https://192.168.1.10/x", "https://169.254.169.254/latest",
     "https://[::1]/x", "https://[fd00::1]/x", "https://[::ffff:127.0.0.1]/x", "https://100.64.0.1/x",
+    # is_global accepts these: site-local, reserved, NAT64 around 127.0.0.1 (PR #22 review)
+    "https://[fec0::1]/x", "https://[4000::1]/x", "https://[64:ff9b::7f00:1]/x",
     "https://0.0.0.0/x", "https://hooks.example.com:0/x", "https://hooks.example.com:99999/x",
     "https://hooks.example.com/" + "a" * 600, "https://hooks.example.com/a b", "https:///x",
 ])
@@ -294,6 +297,35 @@ def test_given_up_requests_can_be_retried(app, alice):
     assert sql(app, "SELECT sent_at FROM webhook_outbox")[0]["sent_at"] is not None
 
 
+def test_failures_beyond_the_shown_rows_still_count(app, alice):
+    """The page shows the newest 20 requests; retrying must stay possible for an
+    older given-up one (PR #22 review)."""
+    set_up(alice)
+    app.extensions["webhook_status"] = 500
+    register(app.test_client())
+    sql(app, "UPDATE webhook_outbox SET attempts = ?", (webhooks.MAX_ATTEMPTS,))
+    app.extensions["webhook_status"] = 204
+    client = app.test_client()
+    user = register(client, 2)
+    for i in range(22):
+        client.post("/api/me/seat", json={"seat": "A1" if i % 2 == 0 else "A2"}, headers=user)
+    data = alice.get("/api/admin/notifications").get_json()
+    assert len(data["deliveries"]) == 20 and not any(d["given_up"] for d in data["deliveries"])
+    assert data["given_up"] == 1
+    assert alice.post("/api/admin/notifications/retry").get_json() == {"retried": 1}
+    assert alice.get("/api/admin/notifications").get_json()["given_up"] == 0
+
+
+def test_the_answer_names_the_account(app, alice):
+    """The page binds unsaved edits to this id and drops them when someone else logs
+    in in the same tab (PR #22 review)."""
+    alice_id = sql(app, "SELECT id FROM admin_users WHERE name = 'Alice'")[0]["id"]
+    assert alice.get("/api/admin/notifications").get_json()["admin_id"] == alice_id
+    script = (Path(__file__).parent.parent / "lanparty/static/admin-notifications.js").read_text()
+    assert "data.admin_id !== accountId" in script and "forgetDrafts()" in script
+    assert "onLogout" in script
+
+
 def test_removing_the_webhook_drops_what_is_still_queued(app, alice):
     set_up(alice)
     app.extensions["webhook_status"] = 500
@@ -321,6 +353,14 @@ def test_old_requests_are_pruned(app, alice):
     sql(app, "UPDATE webhook_outbox SET created_at = '2000-01-01 00:00:00'")
     jobs.run_once(app)
     assert sql(app, "SELECT COUNT(*) FROM webhook_outbox")[0][0] == 0
+
+
+def test_an_empty_preference_set_switches_everything_off(app, alice):
+    """set_up(prefs={}) used to enable everything ({} is falsy; PR #22 review)."""
+    data = set_up(alice, prefs={})
+    assert not any(c for kind in data["prefs"].values() for c in kind.values())
+    register(app.test_client())
+    assert hooks(app) == []
 
 
 def test_test_notifications_report_the_outcome(app, alice):
@@ -426,7 +466,8 @@ def fake_dns(monkeypatch, *addresses):
 
 
 @pytest.mark.parametrize("answer", [("127.0.0.1",), ("10.1.2.3",), ("93.184.215.14", "192.168.0.1"),
-                                    ("::1",), ("fe80::1",), ("::ffff:10.0.0.1",), ("100.100.1.1",)])
+                                    ("::1",), ("fe80::1",), ("::ffff:10.0.0.1",), ("100.100.1.1",),
+                                    ("fec0::1",), ("4000::1",), ("93.184.215.14", "64:ff9b::7f00:1")])
 def test_names_resolving_to_private_addresses_are_refused(app, monkeypatch, answer):
     fake_dns(monkeypatch, *answer)
     with app.app_context(), pytest.raises(webhooks.WebhookError):

@@ -93,7 +93,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/common.js` | `api()`, token and event-code storage, `el()`, `showMessage`, `buildArea()` (shared seat-map renderer, optional `view` crop), `contentBounds()` |
 | `lanparty/static/app.js` | Public page: access cards, seat map (fit and crop on phones), payment dialog, login links, 15 s polling |
 | `lanparty/static/admin-events.js` | `/admin/events`: session, event switcher, participants table, messages, event settings, unsaved-work handling |
-| `lanparty/static/admin-common.js` | Shared by `/admin`, `/admin/settings`, `/admin/mail`, `/admin/security`, `/admin/notifications`, `/admin/audit`: `AdminShell` (login card, keeps form edits across re-login), `configForm()` (renders appsettings fields; label keys in `CONFIG_TEXT`) |
+| `lanparty/static/admin-common.js` | Shared by `/admin`, `/admin/settings`, `/admin/mail`, `/admin/security`, `/admin/notifications`, `/admin/audit`: `AdminShell` (login card, keeps form edits across re-login; optional `onLogout` hook), `configForm()` (renders appsettings fields; label keys in `CONFIG_TEXT`) |
 | `lanparty/static/admin-{overview,settings,mail,security,notifications,audit}.js` | One script per admin area |
 | `lanparty/static/layout-editor.js` | Drag-and-drop layout editor (`window.LayoutEditor`) |
 | `lanparty/i18n.py` | Server translations: `tr(template, **params)` (English template = key into `lanparty/locales/<lang>.json`), `tr_in(lang, template, …)` for mails, `N_()` marks constants; language from `X-Lang`, else `Accept-Language` |
@@ -310,6 +310,11 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   `_PinnedHTTPSConnection`; don't switch to a client that resolves on its own, follows redirects or
   reads proxy settings). Changing targets or the secret needs `_reauthenticate()`; a new URL gets a
   new secret.
+- `/admin/notifications` keeps unsaved edits only for the **same** account: the page compares
+  `admin_id` and drops drafts (and the typed password) when another admin logs in in that tab.
+- `webhooks._public()` needs `is_global` **and** not reserved, multicast or IPv6 site-local
+  (`is_global` accepts `fec0::/10`, `4000::/3` and NAT64). Tests patch `webhooks._lookup` /
+  `_connect`, never `socket` itself (the PostgreSQL driver resolves its host through it).
 - "Registration opened" fires once per `registration_opens` value (marker `db.OPENED_NOTIFIED` in
   `event_settings`) within `OPENED_GRACE_HOURS`; `_migrate_to_events()` marks a fresh DB's first
   event. `check_registration_opened()` runs in the `/api` request hook (one read when nothing to do)

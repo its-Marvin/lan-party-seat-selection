@@ -75,7 +75,10 @@ def _public(address: str) -> bool:
     ip = ipaddress.ip_address(address.split("%", 1)[0])
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
-    return ip.is_global and not ip.is_multicast
+    # is_global alone lets through IPv6 site-local (fec0::/10) and reserved ranges
+    # (4000::/3, and NAT64 64:ff9b::/96, which can embed 127.0.0.1)
+    site_local = isinstance(ip, ipaddress.IPv6Address) and ip.is_site_local
+    return ip.is_global and not (ip.is_multicast or ip.is_reserved or site_local)
 
 
 def check_url(value) -> str:

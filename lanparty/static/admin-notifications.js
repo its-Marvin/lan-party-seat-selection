@@ -6,6 +6,7 @@
 let state = null;          // the last answer of GET /admin/notifications
 let prefsDirty = false;
 let targetsDirty = false;
+let accountId;             // whose settings the forms hold; unsaved edits belong to this account
 
 // webhook "type" → the notification's name
 const TYPE_KINDS = {
@@ -79,10 +80,23 @@ function renderDeliveries() {
   $("deliveries").replaceChildren(...(rows.length ? rows
     : [el("tr", {}, el("td", { colspan: 3, class: "muted" }, t("admin.notify.noDeliveries")))]));
   labelRows($("deliveries"));
-  $("retry").disabled = !state.deliveries.some((d) => d.given_up);
+  // counted over the whole queue: an old failure may be beyond the newest rows shown
+  $("retry").disabled = !(state.given_up > 0);
+}
+
+/** Another admin logged in in this tab: drop the previous one's unsaved edits and
+ * typed password, so they are neither shown to nor saved for the new account. */
+function forgetDrafts() {
+  prefsDirty = false;
+  targetsDirty = false;
+  $("prefs-form").reset();
+  $("targets-form").reset();
+  for (const id of ["prefs-msg", "targets-msg", "test-msg", "deliveries-msg"]) showMessage($(id), "");
 }
 
 function render(data) {
+  if (accountId !== undefined && data.admin_id !== accountId) forgetDrafts();
+  accountId = data.admin_id;
   state = data;
   $("no-account").hidden = data.account;
   $("notify-area").hidden = !data.account;
@@ -202,5 +216,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  AdminShell.start({ onSession: load, unsaved: () => prefsDirty || targetsDirty });
+  AdminShell.start({
+    onSession: load,
+    unsaved: () => prefsDirty || targetsDirty,
+    // the session ended: a typed password must not wait in the form for whoever logs in next
+    // and nothing shows again until the next load has checked whose account it is
+    onLogout: () => {
+      $("targets-form").current.value = "";
+      $("notify-area").hidden = true;
+    },
+  });
 });

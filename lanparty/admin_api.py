@@ -462,14 +462,20 @@ def _notifications_payload(row) -> dict:
     rows = get_db().execute(
         "SELECT id, kind, created_at, sent_at, attempts, last_error FROM webhook_outbox WHERE admin_id = ? "
         "ORDER BY id DESC LIMIT ?", (row["id"], NOTIFY_DELIVERIES_SHOWN)).fetchall()
+    given_up = get_db().execute(
+        "SELECT COUNT(*) FROM webhook_outbox WHERE admin_id = ? AND sent_at IS NULL AND attempts >= ?",
+        (row["id"], webhooks.MAX_ATTEMPTS)).fetchone()[0]
     return {
-        "account": True, "name": row["name"],
+        # the page binds unsaved edits to this id: another admin in the same tab never gets them
+        "account": True, "admin_id": row["id"], "name": row["name"],
         "kinds": list(notifications.KINDS), "channels": list(notifications.CHANNELS),
         "prefs": {kind: {c: c in prefs[kind] for c in notifications.CHANNELS} for kind in notifications.KINDS},
         "email": row["notify_email"] or "",
         # the admin's own webhook: visible to them only (the URL itself may carry a token)
         "webhook_url": row["webhook_url"] or "", "webhook_secret": row["webhook_secret"] or "",
         "mail_ready": mail.enabled(),
+        # across the whole queue: the list below shows only the newest requests
+        "given_up": given_up,
         "deliveries": [{"id": r["id"], "kind": r["kind"], "created_at": r["created_at"], "sent_at": r["sent_at"],
                         "attempts": r["attempts"], "last_error": r["last_error"],
                         "given_up": r["sent_at"] is None and r["attempts"] >= webhooks.MAX_ATTEMPTS}
@@ -481,7 +487,8 @@ def _notifications_payload(row) -> dict:
 @admin_required
 def admin_notifications():
     if g.admin["admin_id"] is None:
-        return jsonify(account=False, kinds=list(notifications.KINDS), channels=list(notifications.CHANNELS))
+        return jsonify(account=False, admin_id=None, kinds=list(notifications.KINDS),
+                       channels=list(notifications.CHANNELS))
     return jsonify(_notifications_payload(_own_account()))
 
 
