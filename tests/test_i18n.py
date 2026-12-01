@@ -146,7 +146,8 @@ def js_placeholders(text: str) -> set[str]:
 
 KEY_RE = re.compile(r"^(common|pub|admin|editor|item|itemOption)\.[A-Za-z0-9.]+$")
 # keys built at runtime: t(`admin.status.${status}`), describeUnsaved(), ITEM_TYPES[...].key
-DYNAMIC_FAMILIES = ("admin.status.", "admin.unsaved.", "item.")
+DYNAMIC_FAMILIES = ("admin.status.", "admin.unsaved.", "item.", "admin.notify.kind.", "admin.notify.kindHelp.",
+                    "admin.notify.channel.")
 
 
 def used_keys() -> set[str]:
@@ -202,6 +203,9 @@ def test_dynamic_key_families_are_complete():
     english = js_catalog("en-US")
     assert {f"admin.status.{s}" for s in ("draft", "upcoming", "active", "archived")} <= set(english)
     assert {f"admin.unsaved.{s}" for s in ("layout", "settings", "both")} <= set(english)
+    from lanparty import notifications
+    assert {f"admin.notify.{part}.{kind}" for kind in notifications.KINDS for part in ("kind", "kindHelp")} \
+        | {f"admin.notify.channel.{c}" for c in notifications.CHANNELS} | {"admin.notify.kind.test"} <= set(english)
     item_types = re.findall(r'key: "(item\.\w+)"', (STATIC / "common.js").read_text())
     assert len(item_types) == 5 and set(item_types) <= set(english)
 

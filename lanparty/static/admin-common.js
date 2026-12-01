@@ -1,7 +1,8 @@
 "use strict";
 
 /*
- * Shared by the admin pages /admin, /admin/settings, /admin/mail, /admin/security and /admin/audit
+ * Shared by the admin pages /admin, /admin/settings, /admin/mail, /admin/security,
+ * /admin/notifications and /admin/audit
  * (the events page, admin-events.js, has its own session handling for its drafts).
  *
  * AdminShell.start({ onSession, unsaved }) shows the login card until there is a

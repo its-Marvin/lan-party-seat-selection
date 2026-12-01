@@ -16,6 +16,7 @@ from . import events as ev
 from . import layout as lay
 from . import layout_templates as tpl
 from . import mail
+from . import notifications
 from . import notify
 from . import opensource
 from . import security as sec
@@ -199,6 +200,9 @@ def release_expired_reservations():
     event_id = active_event_id()
     if event_id is not None:
         expire_reservations(event_id)
+    # registration may have opened since the last request: tell the admins who want to know
+    if notifications.check_registration_opened():
+        mail.flush_soon()
 
 
 def expire_reservations(event_id: int) -> None:
@@ -437,7 +441,10 @@ def assign_seat(user_id: int, seat_value, *, by_participant: bool = False, admin
             raise ApiError(409, tr(PAID_NO_RELEASE))
         if seat_value is None:
             db.execute("UPDATE users SET seat = NULL, seat_selected_at = NULL WHERE id = ?", (user_id,))
-            return _audit_seat_change(db, user, by_participant, admin)
+            after = _audit_seat_change(db, user, by_participant, admin)
+            if by_participant:
+                notifications.seat_changed(user, after, event)
+            return after
         seat = lay.normalize_seat(seat_value)
         if seat is None or seat not in set(lay.seat_ids(lay.load(event_id))):
             raise ApiError(400, tr("This seat does not exist."))
@@ -469,6 +476,8 @@ def assign_seat(user_id: int, seat_value, *, by_participant: bool = False, admin
         except IntegrityError:
             raise ApiError(409, tr("Seat {seat} is already taken.", seat=seat)) from None
         after = _audit_seat_change(db, user, by_participant, admin)
+        if by_participant:
+            notifications.seat_changed(user, after, event)   # admins' own moves aren't reported
         if (mail.enabled() and after["seat"] and not after["paid"] and after["reserved_at"]
                 and after["reserved_at"] != user["reserved_at"]):
             notify.payment_request(after, event)   # a new payment window has started
@@ -609,9 +618,11 @@ def register():
             )
             db.execute("INSERT INTO user_tokens (token_hash, user_id) VALUES (?, ?)",
                        (sec.sha256(token), user_id))
+            row = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
             if confirm_code:
-                notify.confirmation(db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone(),
-                                    event, confirm_code)
+                notify.confirmation(row, event, confirm_code)
+            else:
+                notifications.registration_confirmed(row, event)   # complete without a confirmation
     except IntegrityError:
         raise ApiError(
             409, tr("This email address is already registered. Open a login link from a device "
@@ -642,6 +653,7 @@ def choose_seat():
 def release_seat():
     user = require_user()
     assign_seat(user["id"], None, by_participant=True)
+    mail.flush_soon()
     return jsonify(user=user_dict(get_user(user["id"])))
 
 
@@ -764,6 +776,7 @@ def confirm_email():
         user = db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
         if user["seat"] and not user["paid"]:
             notify.payment_request(user, event)
+        notifications.registration_confirmed(user, event)
         if data.get("login") is True:
             token = issue_token(user["id"])
     mail.flush_soon()

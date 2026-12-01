@@ -249,17 +249,24 @@ def enqueue(user, mail: Mail, kind: str, *, event: dict) -> int:
     that makes the change the mail reports; it is sent after the commit."""
     from .i18n import tr_in
 
+    footer = tr_in(mail.lang, "You get this mail because you registered for {event} at {url}.",
+                   event=event["event_name"], url=appsettings.value("public_url"))
+    return enqueue_to(user["email"], mail, kind, event=event, footer=footer, user_id=user["id"])
+
+
+def enqueue_to(recipient: str, mail: Mail, kind: str, *, event: dict, footer: str,
+               user_id: int | None = None) -> int:
+    """Queue ``mail`` for ``recipient`` in the frame of ``event`` (also used for
+    admin notifications, which belong to no participant)."""
     when = ""
     if event.get("event_start"):
         when = format_local(datetime.fromisoformat(event["event_start"]), mail.lang)
     subtitle = " · ".join(part for part in (when, event.get("location", "")) if part)
-    footer = tr_in(mail.lang, "You get this mail because you registered for {event} at {url}.",
-                   event=event["event_name"], url=appsettings.value("public_url"))
     colors = palette(event.get("theme", "default"))
     return get_db().insert(
         "INSERT INTO mail_outbox (user_id, recipient, kind, subject, body_text, body_html) "
         "VALUES (?, ?, ?, ?, ?, ?)",
-        (user["id"], user["email"], kind, _one_line(mail.subject),
+        (user_id, recipient, kind, _one_line(mail.subject),
          _text(mail, event["event_name"], footer),
          _html(mail, event["event_name"], subtitle, footer, colors)),
     )
@@ -411,13 +418,16 @@ _worker_lock = threading.Lock()
 
 
 def flush_soon() -> None:
-    """Send what was just queued without making the request wait for the mail
-    server. Tests (and MAIL_SEND_INLINE) send synchronously instead."""
-    if not enabled():
+    """Send what was just queued (mails, and webhook requests of admin notifications)
+    without making the request wait for the servers. Tests (and MAIL_SEND_INLINE)
+    send synchronously instead."""
+    from . import webhooks
+
+    if not enabled() and not webhooks.queued_in_request():
         return
     app = current_app._get_current_object()
     if app.config.get("TESTING") or app.config.get("MAIL_SEND_INLINE"):
-        deliver_pending()
+        _deliver_all()
         return
     global _worker
     with _worker_lock:
@@ -427,6 +437,13 @@ def flush_soon() -> None:
         if _worker is None or not _worker.is_alive():
             _worker = threading.Thread(target=_drain, args=(app,), daemon=True, name="mail-sender")
             _worker.start()
+
+
+def _deliver_all() -> None:
+    from . import webhooks
+
+    deliver_pending()
+    webhooks.deliver_pending()
 
 
 def _drain(app) -> None:
@@ -439,6 +456,6 @@ def _drain(app) -> None:
             _wake.clear()
         try:
             with app.app_context():
-                deliver_pending()
+                _deliver_all()
         except Exception:  # noqa: BLE001 - the scheduler retries
-            log.exception("Background mail delivery failed")
+            log.exception("Background delivery failed")

@@ -145,6 +145,12 @@ All endpoints are under `/api` and use JSON.
 | DELETE | `/admin/sessions/<id>` | admin | End one admin session |
 | POST   | `/admin/participant-access` | admin | `{action: login_links \| personal_links \| devices, resend}` for `?event=`: void login links, replace personal links (and mail new ones), or log out every device → `{count, mailed}` |
 | GET    | `/admin/security/checks` | admin | The security checks `[{id, level: ok \| info \| warn, text}]` |
+| GET    | `/admin/notifications` | admin | Your own notification settings: `{account, kinds, channels, prefs: {kind: {mail, webhook}}, email, webhook_url, webhook_secret, mail_ready, deliveries}` (`deliveries`: your last 20 webhook requests). In start mode only `{account: false, …}` |
+| PUT    | `/admin/notifications/prefs` | admin (account) | `{prefs: {kind: {mail: bool, webhook: bool}}}`: which notifications go where; also stores your language for them |
+| PUT    | `/admin/notifications/targets` | admin (account) | `{email, webhook_url, current}`: where they go (`""` = none). Needs your password; the webhook address is checked (see below). A new address gets a new signing secret; removing it drops what is still queued |
+| POST   | `/admin/notifications/secret` | admin (account) | `{current}`: a new signing secret |
+| POST   | `/admin/notifications/test` | admin (account) | `{channel: mail \| webhook}`: send a test now → `{ok, server_reply}`, 502 with the error (10 per hour). Audited as `notifications.test_sent` / `notifications.test_failed` |
+| POST   | `/admin/notifications/retry` | admin (account) | Try your given-up webhook requests again → `{retried}` |
 | GET/PUT| `/admin/layout` | admin | Read or replace the seat layout; `PUT` returns `{layout, moved}` |
 | GET    | `/admin/layout-templates` | admin | Templates `[{id, name, description, problem, layout, groups, seats}]`, by name. Unusable files have a `problem` (and `layout: null`). The first call copies the examples into the folder (once) |
 | POST   | `/admin/layout-templates` | admin | `{name, description?, overwrite?, replace?}`: save the **stored** layout of `?event=` as a template → `{id, replaced}`. The file name comes from `name`; 409 if it exists and `overwrite` isn't `true`. `replace: <id>` writes over that template instead (404 if there is none). 503 if the folder isn't writable |
@@ -179,6 +185,56 @@ malformed JSON gets a 400 error, and requests over the size limit get a 413 erro
 is hit, the response is a 429 error with a `Retry-After` header. When the database is unreachable or
 a write waits too long for its lock, the response is a 503 error with a `Retry-After` header.
 
+### Admin notifications and webhooks
+
+`notifications.py` decides who gets what (`admin_users.notify_prefs`), `webhooks.py` checks the
+addresses and delivers. Like mails, webhook requests are queued (`webhook_outbox`) in the
+transaction of the change they report, sent right after it and retried by the scheduler (every 5
+minutes, up to 6 attempts); they are deleted 7 days later. Each request is a `POST` with
+`Content-Type: application/json` and these headers:
+
+| Header | Value |
+|---|---|
+| `X-LanParty-Event` | the `type` below |
+| `X-LanParty-Delivery` | `lp-<id>`, the same on every retry (skip duplicates with it) |
+| `X-LanParty-Timestamp` | Unix time of this attempt |
+| `X-LanParty-Signature` | `sha256=` + hex HMAC-SHA256 of `<timestamp>.<body>`, keyed with your secret |
+
+```json
+{
+  "type": "seat.changed",
+  "created_at": "2026-12-01T18:04:11Z",
+  "text": "Winter LAN 2027: Mia switched from seat A1 to B4",
+  "content": "Winter LAN 2027: Mia switched from seat A1 to B4",
+  "event": {"id": 2, "name": "Winter LAN 2027", "registration_opens": "2026-12-01T18:00",
+            "event_start": "2027-01-15T16:00", "event_end": "2027-01-17T12:00"},
+  "participant": {"id": 17, "name": "Mia", "seat": "B4", "previous_seat": "A1", "paid": false}
+}
+```
+
+`type` is `registration.confirmed`, `seat.selected`, `seat.changed` (`seat` is `null` when the
+seat was given up), `registration.opened` (no `participant`) or `test`. `text` and `content` are
+the same line in the admin's language, for Slack/Mattermost and Discord. The payload never has the
+participant's email address. Only a 2xx answer counts as delivered; redirects are not followed.
+
+Checking the signature (Python):
+
+```python
+import hashlib, hmac, time
+
+def valid(secret: str, headers, body: bytes) -> bool:
+    timestamp = headers["X-LanParty-Timestamp"]
+    if abs(time.time() - int(timestamp)) > 300:      # refuse replays of old requests
+        return False
+    mac = hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest("sha256=" + mac, headers["X-LanParty-Signature"])
+```
+
+"Registration opened" is noticed by the scheduler and by `/api` requests: the event's
+`_opened_notified` setting remembers the `registration_opens` value that was announced, so each
+opening date is announced once, and only within 24 hours of it (a date far in the past, or an
+upgraded database, stays quiet). A fresh database's first event counts as announced.
+
 ## Security
 
 What the app protects against, and how:
@@ -201,6 +257,8 @@ What the app protects against, and how:
 | Vulnerable or tampered dependencies | Dependabot proposes weekly updates for Python packages, base images and GitHub Actions. CI runs `pip-audit` on every push and weekly. Actions are pinned to commit SHAs and the Python base image to a digest. |
 | Mails as an attack vector | Mail subjects are reduced to one line (no header injection); all text, including admin messages, is HTML-escaped; theme colours are only taken over when they are plain values. Confirmation mails need the event code to register and are rate-limited like registrations, resending to 3 an hour. Messages only go to confirmed addresses. |
 | Mail server credentials | The SMTP password is write-only in the admin area (never sent back) and never logged; changes are audited as "(changed)". |
+| Webhooks used to reach the server's own network (SSRF) | Only `https://` addresses without user info. The host must resolve to public addresses only (no loopback, private, link-local, shared, reserved or multicast ranges, also not as IPv4-mapped IPv6); this is checked when the address is saved and again before every request, and the connection goes to exactly the checked address, so a changing DNS answer can't redirect it. No redirects, no proxies from the environment, verified certificates, 10 s timeout, at most 512 bytes of the answer are read. Setting a webhook or notification address needs the admin's current password, and the audit log names only the webhook's host (its path may be a token). |
+| Webhook requests forged by others | Every request is signed with HMAC-SHA256 and a timestamp (see [above](#admin-notifications-and-webhooks)); a new address gets a new secret. |
 | Caching of personal data | `Cache-Control: no-store` on all API responses. |
 | SQL injection | Only parameterised queries. |
 | Path traversal through layout templates | Template ids must match `[a-z0-9][a-z0-9_-]{0,39}`; file names are derived from the name (`slug()`), never taken from the request. Files over 256 KB are not read, files with NUL characters or lone surrogates anywhere are refused (like request bodies), and every layout is validated like one saved in the editor. Writes go to a temporary file that is renamed, under the global write lock. |
@@ -222,6 +280,8 @@ Known limitations:
   admin logins means that someone with many IP addresses can lock the admins out for 15 minutes.
 - Participant device tokens stay valid until the participant logs out, is removed, or the event
   ends (tokens only work for the active event).
+- Webhooks can't reach servers in the local network, even when that is what you want (for example
+  a Home Assistant on the LAN). Use a public relay, or a mail notification instead.
 - The names of participants are visible to everyone who has the event code. Mention this in your
   event's privacy notice.
 
@@ -258,6 +318,12 @@ the outcome) and the payment mail for someone without a seat.
 `tests/test_audit_page.py` covers the audit log page: paging without gaps, search, action and
 security filters (the same on SQLite and PostgreSQL), the bounded scan, strict query parameters
 and the overview count.
+`tests/test_notifications.py` covers admin notifications: preferences per admin, which actions
+are reported (and that admins' own aren't), the payload, signature, retries, the
+registration-opened check, and the webhook address checks (private addresses, DNS answers that
+change before a request, connecting to the checked address). Tests set `WEBHOOK_BACKEND=memory`,
+which keeps webhook requests in `app.extensions["sent_webhooks"]` (`app.extensions["webhook_status"]`
+sets the answer) instead of sending them.
 `tests/test_owasp.py` covers the fixes from the OWASP Top 10 review: limits per IPv6 network, the
 audit log's privacy and retention, participant logout, input checks, 503 responses, and the
 supply-chain and container settings.

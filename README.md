@@ -432,6 +432,8 @@ session, and `ADMIN_PASSWORD` works again.
   - **Participants' access** for one event: void unused login links, replace the personal links
     (optionally mailing new ones), or log every participant out on every device.
   - **Limits and timeouts:** rate limits, admin session lengths, audit log retention.
+- **`/admin/notifications`**: your own notifications, by mail and/or webhook (see
+  [Admin notifications](#admin-notifications)). Each admin chooses for themselves.
 - **`/admin/audit`**, the audit log: admin logins (including failed attempts, with the network they
   came from), payments, moves, removals, login links, settings and configuration changes, messages
   sent, released reservations and expired registrations, reminders, and networks that used up their
@@ -441,6 +443,29 @@ session, and `ADMIN_PASSWORD` works again.
   after 365 days by default.
 
 </details>
+
+### Admin notifications
+Every admin can be told when something happens, on `/admin/notifications`. The settings belong to
+your account (in start mode there are none: create an account first), so each admin picks their own:
+
+| Notification | When |
+|---|---|
+| New registration | Someone completed a registration: right away while mail is off, otherwise once they confirmed their address |
+| Seat picked | A participant picked a seat while having none (with mail: only once their address is confirmed; the registration notice names the seat) |
+| Seat changed | A participant switched to another seat or gave theirs up |
+| Registration opened | An event's registration opened (noticed within a minute by the scheduler, or by the next visit to the site) |
+
+Changes admins make themselves (moving people, confirming payments) are not reported.
+
+Each one can go by **mail** (needs mail to be set up, see [Mail](#mail)) to an address you enter,
+and/or to a **webhook**: an `https://` address that receives every notification as a JSON
+`POST`. The payload carries a ready-made line in `text` and `content`, so a Discord, Slack or
+Mattermost webhook address works as it is. Webhooks only go to public servers (not to addresses in
+your local network), are signed with a secret shown on the page, and are tried again up to 6 times
+when the receiver is down. Participants' email addresses are never sent to a webhook; the mails to
+your own address do name them. Changing the mail address or webhook needs your current password.
+Buttons send a test mail or test webhook, and the page lists your recent webhook requests. The
+payload format and how to check the signature are in [DEVELOPMENT.md](DEVELOPMENT.md#admin-notifications-and-webhooks).
 
 ## Mail
 <details>

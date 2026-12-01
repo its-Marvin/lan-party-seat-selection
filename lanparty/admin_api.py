@@ -3,6 +3,7 @@ and the overview on /admin. They extend the ``/api`` blueprint from api.py; the
 event pages' endpoints stay there."""
 
 from datetime import datetime, timezone
+import json
 import re
 import time
 
@@ -11,13 +12,15 @@ from flask import current_app, g, jsonify, request
 from . import appsettings
 from . import events as ev
 from . import mail
+from . import notifications
 from . import notify
 from . import security as sec
 from . import settings as cfg
+from . import webhooks
 from .api import (ApiError, JOBS_HEARTBEAT, actor, admin_event_id, admin_required, bp, enforce_limit,
                   human_wait, json_body, revoke_tokens)
 from .db import IntegrityError, get_db, utc_now, write_transaction
-from .i18n import tr
+from .i18n import request_language, tr
 
 
 def _iso(ts: float | None) -> str | None:
@@ -435,3 +438,175 @@ def security_checks() -> list[dict]:
 def admin_security_checks():
     return jsonify(checks=security_checks())
 
+
+
+# --- notifications (/admin/notifications) ---------------------------------------------
+# Each admin sets up their own: which kinds on which channel, the address for mails
+# and a webhook. Only for accounts (start mode has no one to send them to).
+
+NOTIFY_DELIVERIES_SHOWN = 20
+
+
+def _own_account():
+    """The acting admin's account row; 409 in start mode."""
+    if g.admin["admin_id"] is None:
+        raise ApiError(409, tr("Notifications need an admin account. Create one on the security page first."))
+    row = get_db().execute("SELECT * FROM admin_users WHERE id = ?", (g.admin["admin_id"],)).fetchone()
+    if row is None:
+        raise ApiError(401, tr("Admin login required."))
+    return row
+
+
+def _notifications_payload(row) -> dict:
+    prefs = notifications.prefs_of(row)
+    rows = get_db().execute(
+        "SELECT id, kind, created_at, sent_at, attempts, last_error FROM webhook_outbox WHERE admin_id = ? "
+        "ORDER BY id DESC LIMIT ?", (row["id"], NOTIFY_DELIVERIES_SHOWN)).fetchall()
+    return {
+        "account": True, "name": row["name"],
+        "kinds": list(notifications.KINDS), "channels": list(notifications.CHANNELS),
+        "prefs": {kind: {c: c in prefs[kind] for c in notifications.CHANNELS} for kind in notifications.KINDS},
+        "email": row["notify_email"] or "",
+        # the admin's own webhook: visible to them only (the URL itself may carry a token)
+        "webhook_url": row["webhook_url"] or "", "webhook_secret": row["webhook_secret"] or "",
+        "mail_ready": mail.enabled(),
+        "deliveries": [{"id": r["id"], "kind": r["kind"], "created_at": r["created_at"], "sent_at": r["sent_at"],
+                        "attempts": r["attempts"], "last_error": r["last_error"],
+                        "given_up": r["sent_at"] is None and r["attempts"] >= webhooks.MAX_ATTEMPTS}
+                       for r in rows],
+    }
+
+
+@bp.get("/admin/notifications")
+@admin_required
+def admin_notifications():
+    if g.admin["admin_id"] is None:
+        return jsonify(account=False, kinds=list(notifications.KINDS), channels=list(notifications.CHANNELS))
+    return jsonify(_notifications_payload(_own_account()))
+
+
+@bp.put("/admin/notifications/prefs")
+@admin_required
+def admin_notification_prefs():
+    """Which kinds go to which channel: ``{"prefs": {kind: {"mail": bool, "webhook": bool}}}``.
+    Needs no password: it only chooses among the addresses already set."""
+    _own_account()
+    try:
+        prefs = notifications.validate_prefs(json_body().get("prefs"))
+    except ValueError:
+        raise ApiError(400, tr("'prefs' must map each notification to mail and webhook switches.")) from None
+    with write_transaction() as db:
+        if db.execute("UPDATE admin_users SET notify_prefs = ?, notify_lang = ? WHERE id = ?",
+                      (json.dumps(prefs), request_language(), g.admin["admin_id"])).rowcount != 1:
+            raise ApiError(401, tr("Admin login required."))
+        sec.record_audit(actor(), "notifications.changed",
+                         **{kind: "+".join(channels) or "off" for kind, channels in prefs.items()})
+    return jsonify(_notifications_payload(_own_account()))
+
+
+@bp.put("/admin/notifications/targets")
+@admin_required
+def admin_notification_targets():
+    """Where notifications go: ``email`` and ``webhook_url`` (``""`` = none). Needs the
+    current password: a webhook sends participant names out of the app, so a stolen
+    session alone must not be able to set one."""
+    _own_account()
+    data = json_body()
+    verified = _reauthenticate(data.get("current"))
+    email = str(data.get("email") or "").strip()
+    if email and (len(email) > 200 or not appsettings.EMAIL_RE.fullmatch(email)):
+        raise ApiError(400, tr("Please enter a valid email address."))
+    try:
+        url = webhooks.check_url(data.get("webhook_url"))
+        if url:
+            webhooks.check_reachable(url)       # DNS, outside the lock
+    except webhooks.WebhookError as err:
+        raise ApiError(400, str(err)) from None
+    with write_transaction() as db:
+        _still_authorized(verified)
+        row = db.execute("SELECT * FROM admin_users WHERE id = ?", (g.admin["admin_id"],)).fetchone()
+        # a new address gets a new secret: the old receiver must not keep the key
+        secret = row["webhook_secret"] if url and url == row["webhook_url"] and row["webhook_secret"] else (
+            webhooks.new_secret() if url else None)
+        db.execute("UPDATE admin_users SET notify_email = ?, webhook_url = ?, webhook_secret = ?, notify_lang = ? "
+                   "WHERE id = ?", (email or None, url or None, secret, request_language(), row["id"]))
+        if not url:
+            # nothing left to send them to
+            db.execute("DELETE FROM webhook_outbox WHERE admin_id = ? AND sent_at IS NULL", (row["id"],))
+        changes = {}
+        if (row["notify_email"] or "") != email:
+            changes["email"] = email or None
+        if (row["webhook_url"] or "") != url:
+            # only the host: the rest of the address may be a token
+            changes["webhook_host"] = webhooks.host_of(url) or None
+        if changes:
+            sec.record_audit(actor(), "notifications.targets_changed", **changes)
+    return jsonify(_notifications_payload(_own_account()))
+
+
+@bp.post("/admin/notifications/secret")
+@admin_required
+def admin_notification_secret():
+    """Replace the webhook signing secret (needs the current password)."""
+    _own_account()
+    verified = _reauthenticate(json_body().get("current"))
+    with write_transaction() as db:
+        _still_authorized(verified)
+        if not db.execute("UPDATE admin_users SET webhook_secret = ? WHERE id = ? AND webhook_url IS NOT NULL",
+                          (webhooks.new_secret(), g.admin["admin_id"])).rowcount:
+            raise ApiError(409, tr("No webhook address is set."))
+        sec.record_audit(actor(), "notifications.secret_renewed")
+    return jsonify(_notifications_payload(_own_account()))
+
+
+@bp.post("/admin/notifications/test")
+@admin_required
+def admin_notification_test():
+    """Send a test notification now, by ``channel`` (mail or webhook), and report the answer."""
+    row = _own_account()
+    channel = json_body().get("channel")
+    if channel not in notifications.CHANNELS:
+        raise ApiError(400, tr("'channel' must be mail or webhook."))
+    if channel == "mail" and not (mail.enabled() and row["notify_email"]):
+        raise ApiError(409, tr("Set an email address first; mail must be switched on and configured."))
+    if channel == "webhook" and not row["webhook_url"]:
+        raise ApiError(409, tr("No webhook address is set."))
+    enforce_limit("notify_test", str(row["id"]), 10, 3600, tr("Too many test notifications."))
+    event_id = ev.active_id() or ev.default_admin_id()
+    event = cfg.load(event_id)
+    if channel == "mail":
+        with write_transaction():
+            mail_id = notifications.test_mail(row, event)
+        error, reply = mail.send_test(mail_id)
+        target = row["notify_email"]
+    else:
+        body = json.dumps(notifications.test_payload(row, event_id, event), ensure_ascii=False,
+                          separators=(",", ":")).encode("utf-8")
+        error = reply = None
+        try:
+            reply = webhooks.post(row["webhook_url"], row["webhook_secret"], notifications.TYPES["test"],
+                                  f"lp-test-{int(time.time())}", body)
+        except Exception as err:  # noqa: BLE001 - reported to the admin
+            error = webhooks.describe_error(err)
+        target = webhooks.host_of(row["webhook_url"])
+    if error is not None:
+        sec.audit(actor(), "notifications.test_failed", channel=channel, to=target, error=error)
+        raise ApiError(502, tr("Sending failed: {error}", error=error))
+    sec.audit(actor(), "notifications.test_sent", channel=channel, to=target, server_reply=reply)
+    return jsonify(ok=True, server_reply=reply)
+
+
+@bp.post("/admin/notifications/retry")
+@admin_required
+def admin_notification_retry():
+    """Try your given-up webhook requests again (e.g. after fixing the receiver)."""
+    row = _own_account()
+    with write_transaction() as db:
+        count = db.execute("UPDATE webhook_outbox SET attempts = 0, claimed_at = NULL "
+                           "WHERE admin_id = ? AND sent_at IS NULL AND attempts >= ?",
+                           (row["id"], webhooks.MAX_ATTEMPTS)).rowcount
+        sec.record_audit(actor(), "notifications.retried", requests=count)
+    if count:
+        g.webhooks_queued = True
+        mail.flush_soon()
+    return jsonify(retried=count)

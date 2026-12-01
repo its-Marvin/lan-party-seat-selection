@@ -347,6 +347,12 @@ button.seat:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 .copy-row { display: flex; gap: .5rem; margin-top: .75rem; }
 .copy-row input { flex: 1; font-family: var(--font-mono); font-size: .8rem; }
 
+/* admin notifications */
+@media (min-width: 701px) {
+  .notify-prefs td:not(:first-child), .notify-prefs th:not(:first-child) { text-align: center; width: 7rem; }
+}
+.test-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+
 /* audit log */
 .audit-table td { font-size: .8rem; vertical-align: top; }
 .audit-table .details { font-family: var(--font-mono); word-break: break-word; color: var(--muted); }
@@ -502,6 +508,8 @@ dialog .actions { margin-top: 1rem; }
   table.stack td::before { content: attr(data-label); color: var(--muted); font: .8rem/1.5 var(--font-body); }
   table.stack td.actions-cell { display: flex; padding-top: .5rem; }
   table.stack td.actions-cell::before { content: none; }
+  .notify-prefs td:first-child { display: block; }
+  .notify-prefs td:first-child::before { content: none; }
   table.stack td[colspan] { display: block; }
   table.stack td[colspan]::before { content: none; }
   .actions-cell button, .actions-cell select { padding: .45rem .7rem; }
