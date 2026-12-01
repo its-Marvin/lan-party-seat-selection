@@ -417,10 +417,12 @@ def test_an_opening_long_past_stays_quiet(app, alice, frozen_event_clock):
 # --- the address checks themselves -------------------------------------------------------
 
 def fake_dns(monkeypatch, *addresses):
+    """Only the webhooks' own lookup: patching socket.getaddrinfo would also answer
+    the database driver's lookup of its host (PostgreSQL in CI)."""
     def getaddrinfo(host, port, *args, **kwargs):
         return [(socket.AF_INET6 if ":" in a else socket.AF_INET, socket.SOCK_STREAM, 6, "", (a, port))
                 for a in addresses]
-    monkeypatch.setattr(webhooks.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(webhooks, "_lookup", getaddrinfo)
 
 
 @pytest.mark.parametrize("answer", [("127.0.0.1",), ("10.1.2.3",), ("93.184.215.14", "192.168.0.1"),
@@ -454,7 +456,7 @@ def test_every_request_checks_the_name_again(app, monkeypatch):
     app.config["WEBHOOK_BACKEND"] = ""
     fake_dns(monkeypatch, "127.0.0.1")
     connections = []
-    monkeypatch.setattr(webhooks.socket, "create_connection", lambda *a, **k: connections.append(a))
+    monkeypatch.setattr(webhooks, "_connect", lambda *a, **k: connections.append(a))
     with app.test_request_context(), pytest.raises(webhooks.WebhookError):
         webhooks.post(HOOK, "secret", "test", "lp-1", b"{}")
     assert connections == []
@@ -468,7 +470,7 @@ def test_requests_connect_to_the_checked_address(app, monkeypatch):
     def create_connection(address, timeout=None):
         connections.append(address)
         raise ConnectionRefusedError("stop here")
-    monkeypatch.setattr(webhooks.socket, "create_connection", create_connection)
+    monkeypatch.setattr(webhooks, "_connect", create_connection)
     with app.test_request_context(), pytest.raises(ConnectionRefusedError):
         webhooks.post("https://hooks.example.com:8443/x?y=1", "secret", "test", "lp-1", b"{}")
     assert connections == [("93.184.215.14", 8443)]

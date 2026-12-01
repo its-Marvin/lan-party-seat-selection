@@ -50,6 +50,12 @@ TIMEOUT = 10                # seconds per request
 USER_AGENT = "LanParty-Webhook/1"
 
 
+# name lookup and connecting, as module attributes: tests replace these, never the
+# socket module itself (the database driver resolves its host through it too)
+_lookup = socket.getaddrinfo
+_connect = socket.create_connection
+
+
 class WebhookError(ValueError):
     pass
 
@@ -114,7 +120,7 @@ def resolve(url: str) -> list[str]:
     parts = urlsplit(url)
     host, port = parts.hostname, parts.port or 443
     try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        infos = _lookup(host, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError, OSError):
         raise WebhookError(tr("The webhook server's name can't be resolved.")) from None
     addresses = list(dict.fromkeys(info[4][0] for info in infos))
@@ -151,7 +157,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         self._tls = context
 
     def connect(self):
-        sock = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+        sock = _connect((self._pinned_ip, self.port), self.timeout)
         self.sock = self._tls.wrap_socket(sock, server_hostname=self.host)
 
 
