@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAN Party – Admin: Notifications</title>
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/theme.js"></script>
+  <script src="/static/i18n.js"></script>
+  <script src="/static/locales/en-US.js"></script>
+  <script src="/static/locales/de-DE.js"></script>
+  <script src="/static/locales/es-ES.js"></script>
+  <script src="/static/locales/fr-FR.js"></script>
+  <script src="/static/locales/da-DK.js"></script>
+  <script src="/static/locales/sv-SE.js"></script>
+  <script src="/static/locales/it-IT.js"></script>
+  <script src="/static/locales/pt-PT.js"></script>
+  <script src="/static/locales/pl-PL.js"></script>
+  <script src="/static/common.js" defer></script>
+  <script src="/static/admin-common.js" defer></script>
+  <script src="/static/admin-notifications.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap header-row">
+      <h1 data-i18n="admin.notify.heading">Notifications</h1>
+      <div class="header-actions">
+        <a href="/" data-i18n="admin.publicPage">← Public page</a>
+        <div class="header-switches">
+          <select id="lang-select" aria-label="Language" data-i18n-attr="aria-label:common.language">
+            <option value="da-DK" lang="da-DK">Dansk</option>
+            <option value="de-DE" lang="de-DE">Deutsch</option>
+            <option value="en-US" lang="en-US">English</option>
+            <option value="es-ES" lang="es-ES">Español</option>
+            <option value="fr-FR" lang="fr-FR">Français</option>
+            <option value="it-IT" lang="it-IT">Italiano</option>
+            <option value="pl-PL" lang="pl-PL">Polski</option>
+            <option value="pt-PT" lang="pt-PT">Português</option>
+            <option value="sv-SE" lang="sv-SE">Svenska</option>
+          </select>
+          <select id="mode-select" aria-label="Colour mode" data-i18n-attr="aria-label:common.mode">
+            <option value="auto" data-i18n="common.mode.auto">◐ Auto</option>
+            <option value="light" data-i18n="common.mode.light">☀ Light</option>
+            <option value="dark" data-i18n="common.mode.dark">☾ Dark</option>
+          </select>
+        </div>
+        <span id="session-controls" hidden>
+          <span class="muted small" id="actor"></span>
+          <button type="button" id="logout" data-i18n="admin.logout">Log out</button>
+          <button type="button" id="logout-all" data-i18n="admin.logoutAll" data-i18n-attr="title:admin.logoutAllTitle"
+                  title="End every admin session, e.g. after a device was lost">Log out everywhere</button>
+        </span>
+      </div>
+    </div>
+    <nav class="wrap admin-nav" id="admin-nav" hidden aria-label="Admin areas" data-i18n-attr="aria-label:admin.nav.label">
+      <a href="/admin" data-i18n="admin.nav.overview">Overview</a>
+      <a href="/admin/events" data-i18n="admin.nav.events">Events</a>
+      <a href="/admin/settings" data-i18n="admin.nav.settings">Settings</a>
+      <a href="/admin/mail" data-i18n="admin.nav.mail">Mail</a>
+      <a href="/admin/security" data-i18n="admin.nav.security">Security</a>
+      <a href="/admin/notifications" data-i18n="admin.nav.notifications">Notifications</a>
+      <a href="/admin/audit" data-i18n="admin.nav.audit">Audit log</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="card" id="login-card" hidden>
+      <h2 data-i18n="admin.login.title">Log in</h2>
+      <form id="login-form" class="form-row">
+        <label><span data-i18n="admin.login.name">Admin name</span>
+          <input name="name" maxlength="40" required autocomplete="name"></label>
+        <label><span data-i18n="admin.login.password">Password</span>
+          <input type="password" name="password" required autocomplete="current-password"></label>
+        <button class="primary" data-i18n="admin.login.submit">Log in</button>
+      </form>
+      <p id="login-msg" class="message"></p>
+    </section>
+
+    <div id="admin-area" hidden>
+      <section class="card" id="no-account" hidden>
+        <h2 data-i18n="admin.notify.title">Your notifications</h2>
+        <p data-i18n-html="admin.notify.needsAccount">Notifications belong to an admin account, and you're logged in with ADMIN_PASSWORD. Create an account for yourself on the <a href="/admin/security">security page</a> first.</p>
+      </section>
+
+      <div id="notify-area" hidden>
+        <section class="card">
+          <h2 data-i18n="admin.notify.title">Your notifications</h2>
+          <p class="muted small" data-i18n="admin.notify.intro">Get a mail or a webhook request when something happens. These settings are yours alone: every admin chooses their own.</p>
+          <form id="prefs-form" class="settings">
+            <div class="table-wrap">
+              <table class="stack notify-prefs">
+                <thead><tr>
+                  <th data-i18n="admin.notify.kindColumn">Notification</th>
+                  <th data-i18n="admin.notify.channel.mail">Mail</th>
+                  <th data-i18n="admin.notify.channel.webhook">Webhook</th>
+                </tr></thead>
+                <tbody id="prefs"></tbody>
+              </table>
+            </div>
+            <ul class="checks" id="prefs-notes"></ul>
+            <div class="actions"><button class="primary" data-i18n="admin.cfg.save">Save</button></div>
+          </form>
+          <p id="prefs-msg" class="message"></p>
+        </section>
+
+        <section class="card">
+          <h2 data-i18n="admin.notify.targetsTitle">Where they go</h2>
+          <form id="targets-form" class="settings">
+            <fieldset>
+              <legend data-i18n="admin.notify.targetsLegend">Mail and webhook</legend>
+              <label><span data-i18n="admin.notify.email">Email address for notifications</span>
+                <input name="email" type="email" maxlength="200" autocomplete="email" spellcheck="false"></label>
+              <label><span data-i18n="admin.notify.webhookUrl">Webhook address (https://…)</span>
+                <input name="webhook_url" type="url" maxlength="500" autocomplete="off" spellcheck="false"
+                       placeholder="https://"></label>
+            </fieldset>
+            <p class="muted small" data-i18n="admin.notify.webhookHelp">Each notification is POSTed there as JSON. Only HTTPS addresses of public servers work, not ones in a local network. The fields "text" and "content" hold a ready-made line, so Discord, Slack and Mattermost webhooks show it directly. Participants' email addresses are never sent to a webhook.</p>
+            <label class="confirm-password"><span data-i18n="admin.notify.confirmWith">Your current password (needed to change where notifications go)</span>
+              <input type="password" name="current" required autocomplete="current-password"></label>
+            <div class="actions"><button class="primary" data-i18n="admin.cfg.save">Save</button></div>
+          </form>
+          <p id="targets-msg" class="message"></p>
+
+          <div id="secret-row" hidden>
+            <h3 data-i18n="admin.notify.secretTitle">Signing secret</h3>
+            <p class="muted small" data-i18n="admin.notify.secretHelp">Every request carries X-LanParty-Signature: sha256= followed by the HMAC-SHA256 of the X-LanParty-Timestamp value, a dot and the body, keyed with this secret. A new webhook address gets a new secret.</p>
+            <div class="copy-row">
+              <input id="secret" readonly aria-label="Signing secret" data-i18n-attr="aria-label:admin.notify.secretTitle">
+              <button type="button" id="renew-secret" data-i18n="admin.notify.renewSecret">New secret</button>
+            </div>
+          </div>
+
+          <h3 data-i18n="admin.notify.testTitle">Test</h3>
+          <p class="test-buttons">
+            <button type="button" id="test-mail" data-i18n="admin.notify.testMail">Send a test mail</button>
+            <button type="button" id="test-webhook" data-i18n="admin.notify.testWebhook">Send a test webhook</button>
+          </p>
+          <p id="test-msg" class="message"></p>
+        </section>
+
+        <section class="card">
+          <div class="header-row">
+            <h2 data-i18n="admin.notify.deliveriesTitle">Recent webhook requests</h2>
+            <span>
+              <button type="button" id="refresh" data-i18n="admin.audit.refresh">Refresh</button>
+              <button type="button" id="retry" data-i18n="admin.notify.retry">Try failed requests again</button>
+            </span>
+          </div>
+          <p class="muted small" data-i18n="admin.notify.deliveriesHelp">Failed requests are tried again by the scheduler, up to 6 times. Requests are deleted after 7 days.</p>
+          <div class="table-wrap">
+            <table class="stack">
+              <thead><tr>
+                <th data-i18n="admin.notify.queued">Queued</th><th data-i18n="admin.notify.kindColumn">Notification</th>
+                <th data-i18n="admin.mailPage.state">State</th>
+              </tr></thead>
+              <tbody id="deliveries"></tbody>
+            </table>
+          </div>
+          <p id="deliveries-msg" class="message"></p>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

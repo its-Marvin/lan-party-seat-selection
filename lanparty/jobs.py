@@ -7,8 +7,10 @@ Each pass:
 * deletes registrations whose address wasn't confirmed in time,
 * releases unpaid seats whose payment window ran out,
 * mails payment reminders (when an event enables them),
-* sends queued mails that couldn't be sent right away, and retries failed ones,
-* deletes old sent mails and old audit log entries,
+* notifies the admins who asked for it when an event's registration has opened,
+* sends queued mails and webhook requests that couldn't be sent right away, and
+  retries failed ones,
+* deletes old sent mails, old webhook requests and old audit log entries,
 * records a heartbeat, shown on the admin pages (``--check`` tests it, for health checks).
 
 Maintenance commands (password reset, test mail) are in ``python -m lanparty.manage``.
@@ -28,9 +30,11 @@ from . import api
 from . import appsettings
 from . import events as ev
 from . import mail
+from . import notifications
 from . import notify
 from . import security as sec
 from . import settings as cfg
+from . import webhooks
 from .db import get_db, utc_now, write_transaction
 
 log = logging.getLogger("lanparty.jobs")
@@ -69,8 +73,11 @@ def run_once(app) -> dict:
         if event_id is not None:
             api.expire_reservations(event_id)
             result["reminders"] = send_payment_reminders(event_id)
+        result["opened"] = int(notifications.check_registration_opened())
         result["sent"] = mail.deliver_pending(limit=500)
+        result["webhooks"] = webhooks.deliver_pending(limit=200)
         result["pruned_mails"] = mail.prune_outbox()
+        result["pruned_webhooks"] = webhooks.prune()
         result["pruned_audit"] = sec.prune_audit_log()
         db = get_db()
         db.execute("INSERT INTO settings (key, value) VALUES (?, ?) "

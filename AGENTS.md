@@ -55,7 +55,7 @@ Requirements from the owner: **no Java**, tests and README required.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest -q                                   # ~590 tests, ~19 s
+.venv/bin/pytest -q                                   # ~700 tests, ~30 s
 # the same suite on PostgreSQL (~30 s; a schema per test, sqlite_only tests skipped):
 docker run -d --rm --name lanparty-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
 LANPARTY_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres .venv/bin/pytest -q
@@ -82,8 +82,10 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/layout.py` | Seat layout model: validation, `seat_ids`, `plan_seat_moves`, `load(event_id)`, `save(layout, moves, event_id)` (no commit) |
 | `lanparty/security.py` | IP hashing (peppered), rate limits `consume()`/`release()`, audit log (`audit_page()` with cursor and filters, `is_security_relevant()`, `audit_summary()`), server-side admin sessions, admin accounts (`admin_users`, scrypt; `authenticate_admin()`, `check_session_password()`, `session_still_valid()`, `session_tag()`), start mode with `ADMIN_PASSWORD` while no account exists |
 | `lanparty/appsettings.py` | App-wide settings edited on `/admin/settings`, `/admin/mail`, `/admin/security`: `FIELDS` (section, type, env default), `value(key)`, `config_value(CONFIG_KEY)`, `validate_update()`, `save()` (no commit). Stored as `cfg.<key>` in `settings`; unset = `app.config` (env) default |
-| `lanparty/admin_api.py` | Endpoints of the admin areas (config sections, overview, mail queue/test/retry, admin accounts and own password, sessions, participant access, security checks); adds routes to the `/api` blueprint |
-| `lanparty/mail.py` | Mail core: `enabled()`/`problems()`, `Mail` blocks → text + HTML in the event theme's light tokens (`palette()`), outbox `enqueue()` (inside the write transaction), `deliver_pending()` (claims rows; skips test mails), `send_test()` → `(error, reply)`, `flush_soon()` (background thread; synchronous under TESTING), `transmit()` (SMTP, or `MAIL_BACKEND` console/memory; returns the server's answer to DATA via `_send_with_reply()`) |
+| `lanparty/admin_api.py` | Endpoints of the admin areas (config sections, overview, mail queue/test/retry, admin accounts and own password, sessions, participant access, security checks, own notifications `/admin/notifications/*`); adds routes to the `/api` blueprint |
+| `lanparty/mail.py` | Mail core: `enabled()`/`problems()`, `Mail` blocks → text + HTML in the event theme's light tokens (`palette()`), outbox `enqueue()` / `enqueue_to()` (inside the write transaction; the latter for admin notifications, no user), `deliver_pending()` (claims rows; skips test mails), `send_test()` → `(error, reply)`, `flush_soon()` (background thread that also delivers webhooks; runs when mail is on or a webhook was queued in this request; synchronous under TESTING), `transmit()` (SMTP, or `MAIL_BACKEND` console/memory; returns the server's answer to DATA via `_send_with_reply()`) |
+| `lanparty/notifications.py` | Admin notifications: `KINDS` (registration_confirmed, seat_selected, seat_changed, registration_opened), `CHANNELS` (mail, webhook), `prefs_of()` / `validate_prefs()` (`admin_users.notify_prefs` JSON), `dispatch()` (inside the write transaction), `seat_changed()`, `registration_confirmed()`, `check_registration_opened()` (marker `_opened_notified` in `event_settings`), texts in the admin's `notify_lang` |
+| `lanparty/webhooks.py` | Webhook delivery: `check_url()` (https, no userinfo/fragment, no private literals), `resolve()` (public addresses only), `post()` (re-resolves, connects to the checked IP via `_PinnedHTTPSConnection`, HMAC signature, no redirects), outbox `enqueue()` / `deliver_pending()` / `prune()`; `WEBHOOK_BACKEND=memory` for tests |
 | `lanparty/notify.py` | The wording of each mail (`tr_in(lang, …)`, participant's `users.lang`): confirmation, payment request/reminder/confirmed, new personal link, admin message, test mail |
 | `lanparty/jobs.py` | Scheduler `python -m lanparty.jobs [--once] [--check]`: expiry, reminders, mail retries, pruning, heartbeat (`_jobs_last_run`) |
 | `lanparty/opensource.py` | `COMPONENTS` for the `/open-source` page (name, PyPI `package`, SPDX license, `use`, url), `REPOSITORY`; no versions |
@@ -91,8 +93,8 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/common.js` | `api()`, token and event-code storage, `el()`, `showMessage`, `buildArea()` (shared seat-map renderer, optional `view` crop), `contentBounds()` |
 | `lanparty/static/app.js` | Public page: access cards, seat map (fit and crop on phones), payment dialog, login links, 15 s polling |
 | `lanparty/static/admin-events.js` | `/admin/events`: session, event switcher, participants table, messages, event settings, unsaved-work handling |
-| `lanparty/static/admin-common.js` | Shared by `/admin`, `/admin/settings`, `/admin/mail`, `/admin/security`, `/admin/audit`: `AdminShell` (login card, keeps form edits across re-login), `configForm()` (renders appsettings fields; label keys in `CONFIG_TEXT`) |
-| `lanparty/static/admin-{overview,settings,mail,security,audit}.js` | One script per admin area |
+| `lanparty/static/admin-common.js` | Shared by `/admin`, `/admin/settings`, `/admin/mail`, `/admin/security`, `/admin/notifications`, `/admin/audit`: `AdminShell` (login card, keeps form edits across re-login; optional `onLogout` hook), `configForm()` (renders appsettings fields; label keys in `CONFIG_TEXT`) |
+| `lanparty/static/admin-{overview,settings,mail,security,notifications,audit}.js` | One script per admin area |
 | `lanparty/static/layout-editor.js` | Drag-and-drop layout editor (`window.LayoutEditor`) |
 | `lanparty/i18n.py` | Server translations: `tr(template, **params)` (English template = key into `lanparty/locales/<lang>.json`), `tr_in(lang, template, …)` for mails, `N_()` marks constants; language from `X-Lang`, else `Accept-Language` |
 | `lanparty/static/i18n.js` | Browser translations: `t(key, params)`, `tNodes()` (placeholders as DOM nodes), plural via `key.one/.other`, applies `data-i18n*` attributes on DOMContentLoaded; language switch reloads the page |
@@ -105,7 +107,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 | `lanparty/static/layout-templates.js` | Template panel in the layout card (`window.LayoutTemplates`: list, preview via `buildArea`, load/save/delete) |
 | `lanparty/static/favicon.svg`, `favicon.ico`, `apple-touch-icon.png` | Icons (the PNG/ICO are rendered from the SVG; the touch icon without rounded corners, iOS rounds them) |
 | `lanparty/themes/` | Built-in themes `default` (empty overrides) and `retro`; `THEMES.md` is the guide for theme authors |
-| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head), `test_footer_pages` (footer, open-source list, imprint), `test_audit_page` (audit log paging, filters, parameters), `test_mail_outcome` (test mail answer and audit, paid without seat) |
+| `tests/` | `test_mail.py` (mail flows, admin areas, scheduler; mails land in `app.extensions["sent_mail"]`), `test_owasp.py` (regressions from the OWASP Top 10 review), `conftest.py` (autouse `frozen_event_clock`: tests run at 2026-06-01 12:00), `helpers.py` (`EVENT_CODE`, `set_event_code`, `set_event_setting`), `test_app`, `test_events`, `test_layout`, `test_security`, `test_event_code`, `test_review_fixes`, `test_review_round2`, `test_themes`, `test_i18n`, `test_database` (adapter, schema parity, portable SQL, Docker files), `test_admins` (accounts, start mode, races), `test_review_pr2`…`test_review_pr4_round2`, `test_review_pr14` (regression tests per Copilot review), `test_layout_templates`, `test_page_meta` (favicon, public page head), `test_footer_pages` (footer, open-source list, imprint), `test_audit_page` (audit log paging, filters, parameters), `test_mail_outcome` (test mail answer and audit, paid without seat), `test_notifications` (admin notifications, webhook SSRF checks, signature, retries, registration opened) |
 
 ## Rules that must not break
 
@@ -291,6 +293,33 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   `text` fields refuse all of them). It can't be on without text; `appsettings.imprint()` is the
   public text ("" while off). It is plain text, shown with `textContent`, never HTML.
 
+### Admin notifications and webhooks
+- Notifications belong to **admin accounts** (`admin_users.notify_*`, `webhook_url`, `webhook_secret`);
+  start mode has none (409). Every admin sees and edits only their own; the webhook URL and secret
+  are never returned to anyone else (`/admin/admins` doesn't include them).
+- Only participants' actions and the clock are reported, never an admin's own change: call
+  `notifications.seat_changed()` only for `by_participant` in `assign_seat()`. A new kind goes into
+  `KINDS`, `TYPES`, `summary()`, the `admin.notify.kind.*`/`kindHelp.*` keys and the README table.
+- Queue notifications inside the write transaction of the change (`notifications.dispatch()`), then
+  `mail.flush_soon()` after it; `webhooks.enqueue()` sets `g.webhooks_queued` so the flush runs even
+  with mail off. Never send a webhook while holding the write lock (`deliver_pending()` claims first).
+- Webhook payloads never contain participants' email addresses (admin mails may). The audit log
+  stores only the webhook's host (`webhooks.host_of()`), never the URL (its path is often a token).
+- SSRF rules: `check_url()` when saving, `check_reachable()` (DNS) before the lock, and `post()`
+  **re-resolves and refuses** before every request, connecting to exactly the checked IP (keep
+  `_PinnedHTTPSConnection`; don't switch to a client that resolves on its own, follows redirects or
+  reads proxy settings). Changing targets or the secret needs `_reauthenticate()`; a new URL gets a
+  new secret.
+- `/admin/notifications` keeps unsaved edits only for the **same** account: the page compares
+  `admin_id` and drops drafts (and the typed password) when another admin logs in in that tab.
+- `webhooks._public()` needs `is_global` **and** not reserved, multicast or IPv6 site-local
+  (`is_global` accepts `fec0::/10`, `4000::/3` and NAT64). Tests patch `webhooks._lookup` /
+  `_connect`, never `socket` itself (the PostgreSQL driver resolves its host through it).
+- "Registration opened" fires once per `registration_opens` value (marker `db.OPENED_NOTIFIED` in
+  `event_settings`) within `OPENED_GRACE_HOURS`; `_migrate_to_events()` marks a fresh DB's first
+  event. `check_registration_opened()` runs in the `/api` request hook (one read when nothing to do)
+  and in the scheduler.
+
 ### Translations
 - **No user-visible string literals** in JS or HTML. Use `t("key")` / `tNodes()` in scripts and
   `data-i18n` / `data-i18n-html` / `data-i18n-attr` in HTML (wrap label text in a `<span>` so the
@@ -334,7 +363,7 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - Public-page polling skips unchanged panels (fingerprints in `rendered`) and keeps focus via
   `data-focus-key` and `keepFocus()`. Keep this when re-rendering.
 - Admin pages: `/admin` (login + overview), `/admin/events`, `/admin/settings`, `/admin/mail`,
-  `/admin/security`, `/admin/audit`, each a static HTML page with the same header and login card
+  `/admin/security`, `/admin/notifications`, `/admin/audit`, each a static HTML page with the same header and login card
   (a new one goes into `admin_pages` in `__init__.py`, every page's nav and `PAGE_PATHS`). Never show
   admin data without a session. Unsaved layout or settings changes stay
   in memory across a re-login (`LayoutEditor.isDirty()`, `settingsDirty`). Lock forms or
@@ -405,7 +434,9 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
   footer (GitHub link, `/open-source` page, optional imprint on `/admin/settings`). The audit
   log then moved from `/admin/security` to its own page `/admin/audit` (paging, search, action
   and security filters, an overview card with the last 24 hours). After that, test mails show and
-  audit the mail server's answer, and the payment mail for someone without a seat got its own subject. After the stack went wrong (see below), #3 and #4 reached `main`
+  audit the mail server's answer, and the payment mail for someone without a seat got its own subject (#21). The PR after that added admin
+  notifications (`/admin/notifications`: mail and/or signed HTTPS webhooks per admin and kind,
+  SSRF-checked). After the stack went wrong (see below), #3 and #4 reached `main`
   through #7, and #5 through #8. All review threads are resolved.
 - Dependabot opens weekly update PRs (the first, #12, bumps the Python group). Merging them is the
   owner's call; it publishes no image.
@@ -421,6 +452,8 @@ ADMIN_PASSWORD='at-least-12-chars' .venv/bin/python -m lanparty   # dev server (
 - A tool to copy an existing SQLite database into PostgreSQL. New Postgres databases start empty.
 - A cut-off for self-service seat switching (for example none after the event starts).
 - Mailing the one-time login links that admins create (they still copy them by hand).
+- Webhooks to servers in the local network (refused on purpose, SSRF); an opt-in app-wide switch
+  would be needed. Notifications per event (they currently cover every event).
 - Translating event content (name, description) per language; translating audit log actions.
 - From the OWASP review, deliberately left open: verifying participant emails, personal admin
   accounts or a second factor, signed images / SBOM, a global cap on wrong event codes (it would

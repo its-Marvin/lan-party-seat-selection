@@ -1,10 +1,11 @@
 "use strict";
 
 /*
- * Shared by the admin pages /admin, /admin/settings, /admin/mail, /admin/security and /admin/audit
+ * Shared by the admin pages /admin, /admin/settings, /admin/mail, /admin/security,
+ * /admin/notifications and /admin/audit
  * (the events page, admin-events.js, has its own session handling for its drafts).
  *
- * AdminShell.start({ onSession, unsaved }) shows the login card until there is a
+ * AdminShell.start({ onSession, unsaved, onLogout }) shows the login card until there is a
  * session, then calls onSession(). Admin data is only shown with a session; a lost
  * session (idle timeout, logout elsewhere, password change) hides it again, while
  * edits in forms stay where they are and can be saved after signing in again.
@@ -16,6 +17,7 @@ const SESSION_POLL_MS = 30000;
 
 const AdminShell = {
   onSession: null,
+  onLogout: null,
   unsaved: () => false,
 
   async check() {
@@ -26,6 +28,7 @@ const AdminShell = {
     $("admin-nav").hidden = !admin;
     $("actor").textContent = actor ? t("admin.loggedInAs", { actor }) : "";
     if (!admin) {
+      if (this.onLogout) this.onLogout();
       showMessage($("login-msg"), this.unsaved() ? t("admin.unsavedFormKept") : "", "info");
       return false;
     }
@@ -45,8 +48,9 @@ const AdminShell = {
     }
   },
 
-  start({ onSession, unsaved }) {
+  start({ onSession, unsaved, onLogout }) {
     this.onSession = onSession;
+    if (onLogout) this.onLogout = onLogout;
     if (unsaved) this.unsaved = unsaved;
     markAdminNav();
     $("login-form").addEventListener("submit", async (event) => {

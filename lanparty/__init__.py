@@ -100,6 +100,8 @@ def create_app(config: dict | None = None) -> Flask:
         PUBLIC_URL=os.environ.get("PUBLIC_URL", "").strip(),
         # development only: "console" logs mails instead of sending them (SMTP is set on /admin/mail)
         MAIL_BACKEND=os.environ.get("MAIL_BACKEND", "").strip().lower(),
+        # tests only: "memory" keeps webhook requests in a list instead of sending them
+        WEBHOOK_BACKEND=os.environ.get("WEBHOOK_BACKEND", "").strip().lower(),
         # audit log entries older than this are deleted (0 = keep them all)
         AUDIT_LOG_RETENTION_DAYS=_env_int("AUDIT_LOG_RETENTION_DAYS", 365),
         # IANA time zone of the event dates (e.g. Europe/Berlin); empty = server time
@@ -140,8 +142,9 @@ def create_app(config: dict | None = None) -> Flask:
                 f"Unknown TIMEZONE {app.config['TIMEZONE']!r} (use an IANA name like Europe/Berlin)."
             ) from None
 
-    from . import mail
+    from . import mail, webhooks
     mail.configure(app)
+    webhooks.configure(app)
 
     if app.config["TRUSTED_PROXIES"] > 0:
         n = app.config["TRUSTED_PROXIES"]
@@ -163,7 +166,8 @@ def create_app(config: dict | None = None) -> Flask:
 
     # /admin: login and overview; each area has its own page
     admin_pages = {"": "admin.html", "events": "admin-events.html", "settings": "admin-settings.html",
-                   "mail": "admin-mail.html", "security": "admin-security.html", "audit": "admin-audit.html"}
+                   "mail": "admin-mail.html", "security": "admin-security.html", "audit": "admin-audit.html",
+                   "notifications": "admin-notifications.html"}
 
     @app.get("/admin")
     @app.get("/admin/<area>")

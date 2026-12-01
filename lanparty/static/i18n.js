@@ -119,7 +119,7 @@ window.I18N = (() => {
   // every page of the app: links between them keep a ?lang= choice (tests/test_i18n.py
   // checks that each page link in the HTML is listed here)
   const PAGE_PATHS = ["/", "/open-source", "/imprint", "/admin", "/admin/events", "/admin/settings",
-    "/admin/mail", "/admin/security", "/admin/audit"];
+    "/admin/mail", "/admin/security", "/admin/notifications", "/admin/audit"];
 
   /** Keep a ?lang= choice when following links between the app's pages. */
   function keepLangInLinks() {
